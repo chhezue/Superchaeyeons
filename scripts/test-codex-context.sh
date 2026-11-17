@@ -171,6 +171,25 @@ def empty_results(f):
 case('실제 실행 건수와 설정 변경', empty_results)
 
 
+def reuse_evidence(f):
+    f.edit()
+    for result in [{'exit_code': 1}, {'exit_code': 0, 'output': 'Ran 0 tests in 0.01s'},
+                   {'exit_code': 0, 'output': 'Tests: 2 skipped, 2 total'}, {'session_id': 'running'}]:
+        require('재사용' not in strings(f.test(result)), '성공 증거 없는 재사용')
+        require(is_blocked(f.stop()), '미완료 검사 허용')
+    note = f.test({'exit_code': 0, 'output': '2 passed in 0.1s'})
+    require('재사용' in strings(note), '최신 전체 검사 안내 누락')
+    require(not is_blocked(f.stop()), '정상 완료 차단')
+    f.edit()
+    require(is_blocked(f.stop()), '다른 세대의 성공 사용')
+    f.test({'exit_code': 0, 'output': 'dev test: 없음 — 미구성'})
+    blocked = f.stop(message='전체 검사 성공')
+    require(is_blocked(blocked) and '반복하지' in strings(blocked), '미구성 검사 재실행 유도')
+
+
+case('전체 성공만 재사용하고 미구성 명령 반복을 요구하지 않는다', reuse_evidence)
+
+
 def partial_report(f):
     message = '개별 테스트 1개 통과. 전체 검사는 미구성으로 실행하지 못했습니다.'
     f.edit()

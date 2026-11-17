@@ -254,6 +254,9 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 state.pop('skipped_test', None)
                 if (skipped or empty) and status in (0, 2) and started == before_generation and not failed:
                     state['skipped_test'] = [before_generation, configured]
+                if outcome == 'passed' and state['edited']:
+                    merge(out, {'hookSpecificOutput': {'additionalContext': (
+                        '전체 검사 성공. 편집·설정·환경이 같으면 결과를 재사용하고 상세 수치는 기존 로그에서 확인한다.')}})
                 if outcome == 'skipped':
                     merge(out, {'systemMessage': '전체 테스트 미실행 — 설정과 실행 환경을 확인하세요.'})
                     if 'skipped_test' in state:

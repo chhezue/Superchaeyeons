@@ -258,6 +258,8 @@ for seg in map(strip_env, segs):
                     tail = " ".join((r.stdout + r.stderr).strip().splitlines()[-3:])[:300]
                     out("deny", f"커밋 막힘 — 커밋 전 검사 `{check}` 실패(exit {r.returncode}): {tail}")
             note = [f"파일 {len(staged)}개", f"`{first}`" if known else "메시지 확인 못 함"]
+            if check:
+                note.append("사전 검사 통과(COMMIT_CHECK)")
             contract = [f for f in staged if value("CONTRACT_PATHS") and glob_match(f, value("CONTRACT_PATHS"))]
             if contract:
                 note.append("API 계약 " + ", ".join(f"`{f}`" for f in contract))

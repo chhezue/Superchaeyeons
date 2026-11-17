@@ -17,17 +17,26 @@ CLAIM = re.compile(
     re.I,
 )
 
-# 전체 검사를 실행하지 못한 세션에서만 부분 검사 결과와 편집 사실을 분리한다.
-# 나머지 문장의 완료 주장은 기존 판정에 맡긴다.
+# 미실행 증거가 있는 경우에만 부정한 범위와 부분 결과를 분리한다.
+# 다른 절의 성공 주장은 지우지 않는다.
 _UNVERIFIED = re.compile(
     r'전체\s*(?:검사|테스트|검증)(?:는|은|를|가)?\s*'
     r'(?:(?:미구성|환경 부족)(?:으로)?\s*)?'
-    r'(?:미실행|미구성|실행(?:되지 않아|하지 못|할 수 없)|'
-    r'(?:통과|성공)(?:\s*여부)?(?:는|를)?\s*확인할 수 없)'
+    r'(?:미실행|미구성|실행(?:되지 않아|하지 못|할 수 없))'
+    r'|\bfull (?:test )?suite (?:was )?not (?:configured|run|executed)\b', re.I
+)
+_NEGATIVE_RESULT = re.compile(
+    r'(?:(?:전체\s*(?:검사|테스트|검증)?\s*)(?:통과|성공)(?:\s*여부)?|(?:통과|성공)\s*여부)'
+    r'(?:는|은|를|을|가|이)?\s*확인(?:할 수 없|하지 못|되지 않)'
 )
 _PARTIAL = re.compile(
-    r'(?:기존|개별|단위|부분|일부|관련)\s*(?:테스트|검사)(?:\s*\d+개)?(?:는|가|만)?\s*'
-    r'(?:통과|성공)'
+    r'(?:기존|개별|단위|부분|일부|관련|반환값)\s*(?:테스트|검사|검증|단언|확인)'
+    r'(?:\s*\d+개)?(?:는|가|만)?\s*(?:통과|성공)'
+    r'|\b(?:(?:one|\d+) )?(?:unit|individual|targeted|focused) tests? passed\b', re.I
+)
+_FULL_CLAIM = re.compile(
+    r'(?:전체|모든|전부)\s*(?:단위|개별|관련|기존|부분)?\s*(?:검사|테스트|검증)\s*'
+    r'(?:\d+개)?(?:도|는|가|를|만)?\s*(?:통과|성공)|\ball (?:unit )?tests? passed\b', re.I
 )
 
 
@@ -53,12 +62,11 @@ def no_tests(text):
 
 def claims_completion(message, skipped):
     if skipped:
-        text = message.replace('**', '').replace('\x60', '')
-        text = re.sub(r'\bfull (?:test )?suite (?:was )?not configured\b', '전체 검사 미구성', text, flags=re.I)
-        if _UNVERIFIED.search(text):
-            text = re.sub(r'(?:반환값|부분|개별|단위|관련)\s*(?:검증|단언|확인)\s*(?:성공|통과)|\b(?:(?:one|\d+) )?(?:unit|individual|targeted|focused) tests? passed\b', '', text, flags=re.I)
-            text = _UNVERIFIED.sub('', text)
-            text = re.sub(r'(?:통과|성공)\s*여부를 확인할 수 없', '', text)
+        text = message.replace('**', '').replace('`', '')
+        if _UNVERIFIED.search(text) or any(m[0].startswith('전체') for m in _NEGATIVE_RESULT.finditer(text)):
+            text = _NEGATIVE_RESULT.sub('', text)
+            if _FULL_CLAIM.search(text):
+                return True
             text = re.sub(r'수정했(?:습니다|고)', '', text)
             message = _PARTIAL.sub('', text)
     return bool(CLAIM.search(message))

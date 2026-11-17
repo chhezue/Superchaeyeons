@@ -96,7 +96,7 @@ class Fixture:
                           'tool_use_id': tool_id, 'tool_input': {'command': command}}, sid)
         return self.call('post', {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
                                  'tool_use_id': tool_id, 'tool_input': {'command': command},
-                                 'tool_response': {'exit_code': 0} if response is None else response}, sid)
+                                 'tool_response': {'exit_code': 0, 'output': '1 passed in 0.1s'} if response is None else response}, sid)
 
     def stop(self, sid='session-a', active=False, message='구현 완료'):
         return self.call('stop', {'hook_event_name': 'Stop', 'last_assistant_message': message,
@@ -135,7 +135,7 @@ def engine_result(f, cmd, success):
     require(is_blocked(f.stop()) == (not success), '실행 여부와 완료 판정 불일치 ' + cmd)
 
 
-for cmd, success in [('없음 — 테스트 미구성', False), ('echo ran-test', True), ('exit 1', False)]:
+for cmd, success in [('없음 — 테스트 미구성', False), ('echo ran-test', False), ('echo 2 passed in 0.1s', True), ('exit 1', False)]:
     case('실행기 결과 ' + cmd, lambda f: engine_result(f, cmd, success))
 
 
@@ -431,6 +431,18 @@ def format_patch(f, patch, exit_code=0):
                            'tool_response': {'exit_code': exit_code}})
 
 
+def legacy_stamp(f):
+    cfg = f.root / 'dev.conf'
+    cfg.write_text('TEST_CMD=old')
+    f.edit()
+    f.test({'exit_code': 0, 'output': '1 passed in 0.1s'})
+    require(not is_blocked(f.stop()), '건수 확인 실패')
+    cfg.write_text('TEST_CMD=new')
+    require(is_blocked(f.stop()), '이전 설정 결과 재사용')
+
+case('기존 실행기도 설정 변경 시 성공 근거를 폐기한다', legacy_stamp)
+
+
 def format_multi_file(f):
     file_formatter(f)
     added = "한글 '따옴표'와 공백.ts"
@@ -613,7 +625,7 @@ def install_native_test_command(f, code=0):
     scripts = f.root / 'scripts'
     scripts.mkdir(exist_ok=True)
     command = scripts / 'dev.sh'
-    command.write_text("#!/bin/sh\nprintf 'OK\\n'\nexit " + str(code) + '\n')
+    command.write_text("#!/bin/sh\nprintf 'OK\\n1 passed in 0.1s\\n'\nexit " + str(code) + '\n')
     command.chmod(0o755)
 
 
@@ -762,7 +774,7 @@ def configure_consumer(f, plugin, format_cmd='없음 — 사용하지 않음'):
         'actual = Path("app.py").read_text().strip()\n'
         'if actual != "answer = 42":\n'
         '    raise SystemExit("consumer answer incorrect")\n'
-        'print("consumer answer correct")\n')
+        'print("1 passed in 0.1s")\n')
     require(not (f.root / 'scripts/dev.sh').exists(), '소비 프로젝트에 dev.sh가 복사됨')
 
 
@@ -824,7 +836,7 @@ def installed_consumer(f, host):
             shell_env = {k: v for k, v in f.env.items() if k != 'PLUGIN_ROOT'}
             run = subprocess.run(['/bin/bash', '-c', effective_command], cwd=f.root,
                                  env=shell_env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            require(run.returncode == expected_exit and 'consumer answer' in run.stdout,
+            require(run.returncode == expected_exit and ('consumer answer' if expected_exit else '실행 1개') in run.stdout,
                     f'{host} 실제 전체 테스트 exit {run.returncode}, 기대 {expected_exit}: ' + run.stdout)
             native_bash_post(f, tool_id, effective_command, run.stdout)
             result = f.stop()
@@ -839,7 +851,7 @@ for host in ('Codex',):
 
 def quoted_project_test(f):
     script = f.root / "project tests.sh"
-    script.write_text("#!/bin/sh\nprintf 'OK\\n'\n")
+    script.write_text("#!/bin/sh\nprintf 'OK\\n1 passed in 0.1s\\n'\n")
     script.chmod(0o755)
     command = "'./project tests.sh'"
     f.set_conf('TEST_CMD', command)

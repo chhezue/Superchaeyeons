@@ -24,11 +24,13 @@ set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 verbose="${VERIFY_VERBOSE:-0}"
 status=0
+checked=0
 for step in "plugin/scripts/check-portability.sh" "scripts/test-hooks.sh" "plugin/scripts/check-doc-style.sh --all" "scripts/test-dev.sh" "scripts/test-codex-plugin.sh" "scripts/test-codex-context.sh" "scripts/test-harness-config.sh" "scripts/test-codex-retro.sh" "scripts/check-plugin.sh --codex plugin" "scripts/measure-startup-context.py --check" "python3 -B scripts/test-publish-feedback.py" "python3 -B scripts/audit-harness.py --summary" "python3 -B scripts/test-offline-evaluation.py" "python3 -B evals/replay.py" "python3 -B evals/test_matrix.py" "python3 -B evals/test_public.py" "python3 -B evals/test_scenarios.py"; do
 	# shellcheck disable=SC2086
 	out="$($step 2>&1)"
 	rc=$?
 	if [ "$rc" -eq 0 ]; then
+		checked=$((checked + 1))
 		if [ "$verbose" = "1" ]; then
 			echo "▶ $step"; printf '%s\n\n' "$out"
 		else
@@ -42,5 +44,5 @@ for step in "plugin/scripts/check-portability.sh" "scripts/test-hooks.sh" "plugi
 		echo
 	fi
 done
-[ "$status" -eq 0 ] && echo "verify: 전부 통과" || echo "verify: 실패 있음"
+[ "$status" -eq 0 ] && echo "실행 ${checked}개 · 건너뜀 0개" || echo "verify: 실패 있음"
 exit "$status"

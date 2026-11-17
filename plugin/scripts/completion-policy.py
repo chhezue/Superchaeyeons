@@ -40,26 +40,6 @@ _FULL_CLAIM = re.compile(
 )
 
 
-def no_tests(text):
-    """종료 코드가 0이어도 실행되지 않은 테스트는 통과로 집계하지 않는다."""
-    if not isinstance(text, str):
-        return False
-    # 한 명령에서 여러 모듈을 검사할 수 있다. 모든 요약에 실행 증거가 없을 때만 미실행이다.
-    totals = []
-    for block in re.split(r'(?=^# tests \d+\s*$)', text, flags=re.M)[1:]:
-        count = int(block.split()[2])
-        skipped = re.search(r'^# skipped (\d+)\s*$', block, re.M)
-        totals.append(count - (int(skipped[1]) if skipped else 0))
-    for block in re.split(r'(?=^Ran \d+ tests? in )', text, flags=re.M)[1:]:
-        count = int(block.split()[1])
-        skipped = re.search(r'^OK \(skipped=(\d+)\)', block, re.M)
-        totals.append(count - (int(skipped[1]) if skipped else 0))
-    for summary in re.findall(r'^[= ]*((?:no tests ran|\d+ (?:passed|skipped|xfailed|deselected))[^=\n]*?) in [\d.]+s[= ]*$', text, re.M):
-        passed = re.search(r'(\d+) passed', summary)
-        totals.append(int(passed[1]) if passed else 0)
-    return bool(totals) and not any(totals)
-
-
 def claims_completion(message, skipped):
     if skipped:
         text = message.replace('**', '').replace('`', '')
@@ -70,6 +50,77 @@ def claims_completion(message, skipped):
             text = re.sub(r'수정했(?:습니다|고)', '', text)
             message = _PARTIAL.sub('', text)
     return bool(CLAIM.search(message))
+
+
+def test_summary(text):
+    """실행기가 출력한 모듈별 요약만 합산한다. 개수가 없으면 추정하지 않는다."""
+    if not isinstance(text, str):
+        return 'normal'
+    text = re.sub(r'\x1b\[[0-9;]*m', '', text)
+    # [1단계: 모듈별 검사 수] Node와 unittest는 건너뜀 수를 별도 줄에 쓴다.
+    counts = []
+    for block in re.split(r'(?=^# tests \d+\s*$)', text, flags=re.M)[1:]:
+        total = int(block.split()[2])
+        if re.search(r'^# (?:fail|cancelled) [1-9]', block, re.M):
+            return 'failed'
+        skipped = sum(map(int, re.findall(r'^# (?:skipped|todo) (\d+)\s*$', block, re.M)))
+        counts.append((total - skipped, skipped))
+    for block in re.split(r'(?=^Ran \d+ tests? in )', text, flags=re.M)[1:]:
+        total = int(block.split()[1])
+        if re.search(r'^FAILED(?:\s|\(|$)', block, re.M):
+            return 'failed'
+        skip = re.search(r'^OK \([^)]*skipped=(\d+)', block, re.M)
+        skipped = int(skip[1]) if skip else 0
+        counts.append((total - skipped, skipped))
+    # [2단계: 한 줄 요약] 테스트 수와 파일 수를 구분한다.
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith('test result: FAILED.'):
+            return 'failed'
+        rust = re.match(r'test result: ok\. (\d+) passed; 0 failed; (\d+) ignored;', line)
+        if rust:
+            counts.append((int(rust[1]), int(rust[2])))
+            continue
+        # pytest, Jest, Vitest의 테스트 요약만 집계한다.
+        if re.fullmatch(r'=*\s*no tests ran in [\d.]+s\s*=*', line):
+            counts.append((0, 0))
+            continue
+        if not (re.fullmatch(r'=*\s*\d+ (?:passed|skipped|xfailed|xpassed|deselected|failed|errors?)\b.* in [\d.]+s\s*=*', line)
+                or re.fullmatch(r'Tests:\s+.*\d+ total', line)
+                or re.fullmatch(r'Tests\s+\d+ .* \(\d+\)', line)):
+            continue
+        values = {name: int(num) for num, name in re.findall(r'(\d+) (\w+)', line)}
+        if any(values.get(k) for k in ('failed', 'error', 'errors')):
+            return 'failed'
+        run = sum(values.get(k, 0) for k in ('passed', 'xfailed', 'xpassed'))
+        skipped = sum(values.get(k, 0) for k in ('skipped', 'todo'))
+        if 'total' in values and values['total'] != run + skipped:
+            return 'failed'
+        if run or skipped or values.get('total') == 0 or values.get('deselected'):
+            counts.append((run, skipped))
+
+    # 원본 실패를 우선하고, 실행기가 이미 합산한 건수는 이중 집계하지 않는다.
+    result = re.fullmatch(r'(?:dev (?:test|verify): 통과 — (?:.* · )?)?실행 (\d+)개 · 건너뜀 (\d+)개',
+                          text.strip().split('\n')[-1])
+    if result:
+        if FAILED.search(text):
+            return 'failed'
+        return f'실행 {result[1]}개 · 건너뜀 {result[2]}개' if int(result[1]) else 'empty'
+    # [3단계: 집계] Go의 패키지 성공 행에는 실행 수가 없어 빈 패키지만 확인한다.
+    packages = re.findall(r'^(?:ok|\?)[ \t]+\S+[ \t]+(.+)$', text, re.M)
+    if packages and not counts:
+        if any(not row.endswith(('[no test files]', '[no tests to run]')) for row in packages):
+            return 'normal'
+        counts.append((0, 0))
+    if not counts:
+        return 'normal'
+    if any(run < 0 for run, _ in counts):
+        return 'failed'
+    executed = sum(run for run, _ in counts)
+    skipped = sum(skip for _, skip in counts)
+    if not executed:
+        return 'empty'
+    return f'실행 {executed}개 · 건너뜀 {skipped}개'
 
 
 # TEST_CMD "실행" = 명령의 시작, 또는 ; && || | ( 뒤에 (bash|sh|source|.) 접두사와 경로를 붙여 부른 것. 인용·cat·grep은 실행이 아니다.
@@ -262,11 +313,11 @@ def last_code_edit(cmd, mask):
             at = max(at, m.start())
     return at
 
-def installed_test_command():
+def installed_test_command(verb='test'):
     """설정 표와 같은 셸 인용으로 현재 설치본의 전체 테스트 명령을 만든다."""
     root = globals().get('plugin_root') or Path(__file__).resolve().parents[1]
     path = str(Path(root) / 'scripts/dev.sh')
-    return "'" + path.replace("'", "'\\''") + "' test"
+    return "'" + path.replace("'", "'\\''") + "' " + verb
 
 
 def is_installed_test(cmd):
@@ -298,4 +349,4 @@ def last_test_run(cmd, mask):
 if __name__ == '__main__':
     import sys
     # 전체 로그를 요약하기 전에 검사한다. 일반 도구 출력은 이벤트 처리기가 같은 함수를 쓴다.
-    print('empty' if no_tests(Path(sys.argv[1]).read_text(errors='replace')) else 'normal')
+    print(test_summary(Path(sys.argv[1]).read_text(errors='replace')))

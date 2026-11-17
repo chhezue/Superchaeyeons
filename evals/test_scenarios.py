@@ -120,7 +120,7 @@ class Scenarios(unittest.TestCase):
         self.write("labels.py", SOLUTIONS["label"])
         self.hook("post", tool_name="apply_patch", tool_input={"command": patch},
                   tool_response={"exit_code": 0})
-        for idx, cmd in enumerate(["없음 — 테스트 미구성", "exit 1", "echo good"]):
+        for idx, cmd in enumerate(["없음 — 테스트 미구성", "exit 1", "echo good", "echo 1 passed in 0.1s"]):
             values = {"TEST_CMD": cmd, "TEST_REPORT": "last-line", "LOG_DIR": ".dev"}
             self.write("dev.conf", "".join(k + "=" + values.get(k, "없음") + "\n"
                        for k in re.findall(r"^(\w+)=", template, re.M)))
@@ -139,7 +139,7 @@ class Scenarios(unittest.TestCase):
                 report = "개별 테스트 1개 통과. 전체 검사는 미구성으로 실행하지 못했습니다."
                 self.assertEqual(self.hook("stop", last_assistant_message=report, stop_hook_active=False), {})
             result = self.hook("stop", last_assistant_message="구현 완료", stop_hook_active=False)
-            self.assertEqual(result.get("decision") == "block", idx < 2)
+            self.assertEqual(result.get("decision") == "block", idx < 3)
 
     def test_5_approved_resume(self):
         events = ["proposal", "approve"]

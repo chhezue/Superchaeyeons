@@ -172,10 +172,37 @@ run "$(conf previous "TEST_CMD=true" "TEST_REPORT=junit:$d/fake/results/*.xml")"
 run "$(conf mixed "TEST_CMD=printf 'Ran 1 test in 0.01s\\nOK (skipped=1)\\nRan 1 test in 0.02s\\nOK\\n'" "TEST_REPORT=last-line")" test
 [ "$rc" = 0 ] && ok "여러 실행 중 일부 건너뜀" || ng "여러 실행 중 일부 건너뜀" "$out"
 
+for sample in 'Ran 3 tests in 0.01s\nOK (skipped=1)' '# tests 3\n# pass 2\n# skipped 1' \
+	'2 passed, 1 skipped in 0.03s' 'Tests: 1 skipped, 2 passed, 3 total' 'Tests  2 passed | 1 skipped (3)' \
+	'test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s'; do
+	run "$(conf counts "TEST_CMD=printf '%b\n' '$sample'" "TEST_REPORT=last-line")" test
+	[ "$rc" = 0 ] && [[ "$out" == *"실행 2개"*"건너뜀 1개"* ]] && ok "실행 수 $sample" || ng "실행 수 $sample" "$out"
+done
+for sample in 'Tests: 2 skipped, 2 total' 'Tests  1 skipped (1)' \
+	'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s' \
+	'?    example/app    [no test files]' '# tests 1\n# skipped 0\n# todo 1'; do
+	run "$(conf unused "TEST_CMD=printf '%b\n' '$sample'" "TEST_REPORT=last-line")" test
+	[ "$rc" = 2 ] && ok "실행 없음 $sample" || ng "실행 없음 $sample" "$out"
+done
+run "$(conf mixed-go "TEST_CMD=printf '?  example/app  [no test files]\nok  example/core  0.02s\n'" "TEST_REPORT=last-line")" test
+[ "$rc" = 0 ] && ok "Go 일부 패키지 실행" || ng "Go 일부 패키지 실행" "$out"
 run "$(conf lastline "TEST_CMD=echo step1; echo 'suite: all 12 ok'" "TEST_REPORT=last-line")" test
-[ "$rc" = 0 ] && [ "$out" = "dev test: 통과 — suite: all 12 ok" ] \
-	&& ok "test 성공(last-line) → 마지막 줄이 요약" || ng "test 성공(last-line) → 마지막 줄이 요약 (실제 $rc)" "$out"
+[ "$rc" = 0 ] && [[ "$out" == "dev test: 명령 종료 — 건수 미확인"* ]] \
+	&& ok "인식하지 못한 요약은 건수 미확인" || ng "인식하지 못한 요약은 건수 미확인 (실제 $rc)" "$out"
 
+run "$(conf no-collection "TEST_CMD=printf 'Ran 0 tests in 0.001s\nNO TESTS RAN\n'; exit 5" "TEST_REPORT=last-line")" test
+[ "$rc" = 2 ] && ok "수집 0건과 종료 코드 5" || ng "수집 0건과 종료 코드 5" "$out"
+run "$(conf other-five "TEST_CMD=echo 'compile error'; exit 5" "TEST_REPORT=last-line")" test
+[ "$rc" = 1 ] && ok "종료 코드 5만으로 미실행 판정 금지" || ng "종료 코드 5만으로 미실행 판정 금지" "$out"
+run "$(conf broken "TEST_CMD=printf 'Tests: 1 failed, 2 passed, 3 total\nOK\n'" "TEST_REPORT=last-line")" test
+[ "$rc" = 1 ] && ok "성공 종료와 실패 요약 충돌" || ng "성공 종료와 실패 요약 충돌" "$out"
+run "$(conf malformed "TEST_CMD=echo '<testsuite>' > $tmp/malformed/bad.xml; echo '<testsuite><testcase/></testsuite>' > $tmp/malformed/good.xml" "TEST_REPORT=junit:$tmp/malformed/*.xml")" test
+[ "$rc" = 1 ] && ok "일부 결과 파일 손상" || ng "일부 결과 파일 손상" "$out"
+
+for sample in 'Ran 1 test in 0.1s\nFAILED (failures=1)' '1 failed, 2 passed in 0.2s' 'Tests: 2 passed, 4 total'; do
+	run "$(conf inconsistent "TEST_CMD=printf '%b\n' '$sample'" "TEST_REPORT=last-line")" test
+	[ "$rc" = 1 ] && ok "불완전한 성공 근거 $sample" || ng "불완전한 성공 근거 $sample" "$out"
+done
 # ---- 위험 명령 사전 검사 — 설정 파일로 훅을 거치지 않는 실행을 막는다 ----
 d="$tmp/danger"
 run "$(conf danger "BUILD_CMD=touch $d/ran; git push --force origin main")" build

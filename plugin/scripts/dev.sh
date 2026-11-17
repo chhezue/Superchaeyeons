@@ -178,7 +178,7 @@ for f in sorted(glob.glob(pattern, recursive=True)):
     try:
         root = ET.parse(f).getroot()
     except ET.ParseError:
-        continue
+        sys.exit(1)
     for tc in root.iter("testcase"):
         total += 1
         if tc.find("skipped") is not None:
@@ -196,6 +196,7 @@ for r in rows[:10]:
     print("  " + r)
 PY
 )"
+		[ "$?" -eq 0 ] || fail_out 1 "  이번 실행의 결과 파일을 읽을 수 없음: ${report#junit:}"
 		local total failed skipped
 		read -r total failed skipped <<<"$(printf '%s\n' "$summary" | head -1)"
 		if [ -z "${total:-}" ] || [ "${total:-0}" -eq 0 ]; then
@@ -207,21 +208,32 @@ PY
 			fail_out 1 "$(tail_lines "$log" 10)"   # 결과 파일이 없을 만큼 일찍 실패(컴파일 오류 등)
 		fi
 		if [ "$skipped" -eq "$total" ]; then
-			echo "dev test: 미실행 — 전체 ${total}개 건너뜀"
+			echo "dev $verb: 미실행 — 전체 ${total}개 건너뜀"
 			exit 2
 		fi
 		local skip=""; [ "${skipped:-0}" -gt 0 ] && skip=" · 건너뜀 $skipped"
-		echo "dev test: 통과 — 테스트 ${total}개${skip} · $(secs "$t0")"
+		echo "dev test: 통과 — 테스트 ${total}개${skip} · $(secs "$t0") · 실행 $((total - skipped))개 · 건너뜀 ${skipped}개"
 		;;
 	*)
-		[ "$rc" -eq 0 ] || fail_out 1 "$(tail_lines "$log" 10)"
+		# unittest와 pytest는 수집한 테스트가 없을 때 5를 반환할 수 있다. 요약도 일치해야 한다.
+		[ "$rc" -eq 0 ] || [ "$rc" -eq 5 ] || fail_out 1 "$(tail_lines "$log" 10)"
 		local evidence
 		evidence="$(python3 -I "$plugin_root/scripts/completion-policy.py" "$log")" || env_missing "검사 결과 판정 불가"
 		if [ "$evidence" = empty ]; then
-			echo "dev test: 미실행 — 실행한 테스트 없음"
+			echo "dev $verb: 미실행 — 실행한 테스트 없음"
 			exit 2
 		fi
-		echo "dev test: 통과 — $(tail_lines "$log" 1 | sed 's/^  //')"
+		if [ "$rc" -ne 0 ] || [ "$evidence" = failed ]; then
+			fail_out 1 "$(tail_lines "$log" 10)"
+		fi
+		if [ "$evidence" = normal ]; then
+			echo "dev test: 명령 종료 — 건수 미확인 · $log"
+		else
+			local last
+			last="$(tail_lines "$log" 1 | sed 's/^  //')"
+			[ "$last" != "$evidence" ] || last=""
+			echo "dev test: 통과 — ${last:+$last · }$evidence"
+		fi
 		;;
 	esac
 	exit 0

@@ -1,4 +1,5 @@
 """호출별 편집·테스트 상태와 편집 후 처리를 관리한다."""
+import hashlib
 import fcntl
 import json
 import os
@@ -100,6 +101,19 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         state = json.loads(state_path.read_text()) if state_path.exists() else {'edited': False, 'tested': False}
         state.setdefault('generation', 0)
         state.setdefault('pending', {})
+        # 설정 변경 시 같은 명령 문자열의 과거 결과도 무효화한다.
+        if conf.get('TEST_CMD', '').strip().endswith('dev.sh test'):
+            override = os.environ.get('DEV_CONF')
+            path = root / (override or ('dev.conf' if (root / 'dev.conf').is_file() else 'scripts/dev.conf'))
+            stamp = (hashlib.sha256(os.fsencode(path.resolve()) + b'\0' + path.read_bytes()).hexdigest()
+                     if path.is_file() else None)
+            if state.get('verify_config') != stamp or (
+                    'verify_config' not in state and 'evidence' in state):
+                state.pop('evidence', None)
+                state.pop('skipped_test', None)
+                state['tested'] = False
+                state['pending'].clear()
+            state['verify_config'] = stamp
         if mode == 'stop':
             return component('completion-check')['check'](data, plugin, conf, state)
         tool = data.get('tool_name')
@@ -217,17 +231,21 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 state.pop('skipped_test', None)
                 state['generation'] += 1
             if test_at >= 0 and test_at > edit_at:
-                failed = isinstance(text, str) and policy['FAILED'].search(text)
+                summary = policy['test_summary'](text)
+                failed = summary == 'failed' or (isinstance(text, str) and policy['FAILED'].search(text))
                 # dev.sh는 실행할 명령이 없어도 정상 종료한다. 이전 실행기 출력도 구분한다.
                 skipped = isinstance(text, str) and re.search(r'^dev test: 없음', text, re.M)
-                empty = policy['no_tests'](text) or (status == 2 and isinstance(text, str)
-                                                     and text.startswith('dev test: 미실행'))
+                empty = summary == 'empty' or (status == 2 and isinstance(text, str)
+                                               and text.startswith('dev test: 미실행'))
                 if empty or skipped or (status == 2 and configured == 'scripts/dev.sh test'):
                     outcome = 'skipped'
                 elif status is None or started != before_generation:
                     outcome = 'unknown'
                 elif status != 0 or failed:
                     outcome = 'failed'
+                elif summary == 'normal':
+                    outcome = 'uncounted'
+                    merge(out, {'systemMessage': '명령 종료. 실행 건수 미확인 — 같은 실행의 보고서를 확인하세요.'})
                 else:
                     outcome = 'passed'
                 state['tested'] = outcome == 'passed'

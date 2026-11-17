@@ -1,4 +1,4 @@
-"""Join the eight local scenarios to development-only public controls. No inference."""
+"""Join the eight local scenarios to one fixed public partition at a time. No inference."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -19,11 +19,12 @@ from score import LIMITS, judge
 from test_scenarios import END, PLUGIN
 
 
-def selected(index):
+def selected(index, partition='development'):
+    require(partition in ('development', 'holdout'), 'invalid partition')
     for key, item in index.items():
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', key), 'unsafe task ID')
         require(item['partition'] == split(item['group']), 'partition mismatch')
-        if item['partition'] == 'development':
+        if item['partition'] == partition:
             yield key, item
 
 
@@ -122,13 +123,13 @@ def check_questions(refs):
     return bool(pending)
 
 
-def summarize(data, results):
+def summarize(data, results, partition='development'):
     index = read(data / 'index.json')
     changes = []
     sources = Counter()
     rows = {str(i): Counter() for i in range(1, 9)}
     digest = hashlib.sha256()
-    for key, item in selected(index):
+    for key, item in selected(index, partition):
         src = item['source']
         sources[src] += 1
         task = data / 'inputs' / key
@@ -217,15 +218,20 @@ def summarize(data, results):
             rows['5'].update(question_sets=1, labels=len(refs))
             if check_questions(refs):
                 rows['6'].update(multiple_questions=1, additional_decisions=len(refs)-1)
-    require(sources == {'SWE-Clar': 70, 'ClarifyCodeBench': 313, 'SWE-bench Verified': 384,
-                        'Terminal-Bench 2': 1} and len(index) == 1020, 'incomplete index')
-    require(read(results/'ccb.json')['metrics']['num_tasks'] == 5, 'missing sample')
+    if partition == 'development':
+        expected = {'SWE-Clar': 70, 'ClarifyCodeBench': 313, 'SWE-bench Verified': 384, 'Terminal-Bench 2': 1}
+        require(read(results/'ccb.json')['metrics']['num_tasks'] == 5, 'missing sample')
+    else:
+        expected = {'SWE-Clar': 30, 'ClarifyCodeBench': 106, 'SWE-bench Verified': 116}
+    require(sources == expected and len(index) == 1020, 'incomplete index')
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(approval_control, changes))
     rows['1']['allowed_edits'] = sum(not change[-1] for change in changes)
     rows['3']['confirmations_required'] = sum(change[-1] for change in changes)
-    return dict(scenarios=rows, development=sources, excluded_holdout=len(index)-sum(sources.values()),
-                development_digest=digest.hexdigest(), source_pins=PINS, parquet_sha256=PARQUET,
+    excluded = 'holdout' if partition == 'development' else 'development'
+    counts = {partition: sources, 'excluded_' + excluded: len(index)-sum(sources.values()),
+              partition + '_digest': digest.hexdigest()}
+    return dict(scenarios=rows, **counts, source_pins=PINS, parquet_sha256=PARQUET,
                 kind='offline_controls_only', model_calls=0,
                 actual_metrics={key: judge(key, {}) for key in LIMITS})
 
@@ -234,7 +240,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ['data', 'results', 'output']:
         parser.add_argument(name, type=Path)
+    parser.add_argument('--holdout', action='store_true', help='최종용 분할만 별도 채점')
     args = parser.parse_args()
-    report = summarize(args.data, args.results)
+    if args.holdout and args.output.exists():
+        parser.error('최종 결과는 새 파일에 저장하세요')
+    report = summarize(args.data, args.results, 'holdout' if args.holdout else 'development')
     dump(args.output, report)
     print(json.dumps(report['scenarios'], indent=2))

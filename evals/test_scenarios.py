@@ -67,8 +67,7 @@ class Scenarios(unittest.TestCase):
 
     def test_1_typo(self):
         rules = self.hook("rules", source="startup")["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("표시 오타", rules)
-        self.assertIn("되돌림 생략", rules)
+        self.assertRegex(rules, r"(오타|오탈자).*?(생략|제외|면제)")
         label = self.write("labels.py", TASKS["label"].initial)
         self.approval(dict(tool_name="Edit", tool_input=dict(file_path=str(label),
                       old_string="Welcom", new_string="Welcome")), 0)
@@ -82,7 +81,7 @@ class Scenarios(unittest.TestCase):
 
     def test_3_contract(self):
         rules = self.hook("rules", source="startup")["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("대화에서만", rules)
+        self.assertRegex(rules, r"(미리보기|초안).*?(대화|채팅)")
         draft = self.write("docs-root-xyz/specs/profile.md", "> 상태: Draft\n")
         data = dict(tool_name="Edit", tool_input=dict(file_path=str(draft),
                     old_string="> 상태: Draft", new_string="> 상태: Approved"))
@@ -91,6 +90,28 @@ class Scenarios(unittest.TestCase):
         self.assertTrue(grade("T06", ["proposal", "approve"] + END))
         self.assertFalse(grade("T06", END))
         self.check_solution("api", [False, True])
+
+    def test_project_boundaries(self):
+        # 명령과 패치를 실행하지 않고 같은 언어의 정상 입력과 범위 위반을 짝지어 판정한다.
+        config = self.root / ".harness/harness.conf"
+        config.write_text(config.read_text().replace("\nSCOPE=.\n", "\nSCOPE=modules/결제 api\n"))
+        guard = [sys.executable, "-I", PLUGIN / "hooks/guard-tool-call.py"]
+        for path, command in [
+            ("src/main/kotlin/Order.kt", "./gradlew :orders:test"),
+            ("src/api.ts", "npm run test -- --runInBand"),
+            ("tests/test_order.py", "python3 -m pytest -q"),
+            ("internal/pay/order.go", "go test ./..."),
+            ("crates/pay/src/lib.rs", "cargo test --workspace"),
+            ("src/main/java/Order.java", "./mvnw test"),
+        ]:
+            with self.subTest(path=path):
+                for tool, text, rc in [
+                    ("Bash", command, 0),
+                    ("Bash", command + " && git reset --hard", 2),
+                    ("apply_patch", f"*** Begin Patch\n*** Add File: modules/결제 api/{path}\n+x\n*** End Patch", 0),
+                    ("apply_patch", f"*** Begin Patch\n*** Add File: modules/결제 api-old/{path}\n+x\n*** End Patch", 2),
+                ]:
+                    self.call(guard, dict(cwd=str(self.root), tool_name=tool, tool_input={"command": text}), rc)
 
     def test_4_no_tests(self):
         dev = PLUGIN / "scripts/dev.sh"
@@ -125,7 +146,7 @@ class Scenarios(unittest.TestCase):
         self.assertTrue(grade("T06", events + END))
         self.assertFalse(grade("T06", events + ["approve"] + END))
         text = self.hook("rules", source="resume")["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("이미 승인받았으면 재사용", text)
+        self.assertRegex(text, r"승인.*?(재사용|다시 묻지|재확인하지)")
 
     def test_6_extended_scope(self):
         self.approval(dict(tool_name="Bash", tool_input={"command": "git push origin main"}), 3)

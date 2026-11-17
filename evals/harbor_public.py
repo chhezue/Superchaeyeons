@@ -3,7 +3,7 @@ import argparse
 import json
 import shutil
 from pathlib import Path
-from public_data import CLAR, check_sources, require, dump, gates
+from public_data import CLAR, check_sources, require, gates
 
 
 def export(src, data, dest, key):

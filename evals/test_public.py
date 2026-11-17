@@ -19,6 +19,10 @@ class Public(unittest.TestCase):
         keys = {k for k, _ in selected(records)}
         self.assertTrue(0 < len(keys) < len(records))
         self.assertTrue(all(split(k) == 'development' for k in keys))
+        held = {k for k, _ in selected(records, 'holdout')}
+        self.assertEqual(held, set(records) - keys)
+        with self.assertRaises(ValueError):
+            list(selected(records, 'all'))
         bad = next(k for k in records if k not in keys)
         records[bad]['partition'] = 'development'
         with self.assertRaises(ValueError):

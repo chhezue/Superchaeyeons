@@ -12,10 +12,10 @@ conf="$proj/.harness/harness.conf"
 if [ ! -e "$conf" ] && [ ! -L "$conf" ]; then conf="$proj/.claude/harness.conf"; fi
 [ -f "$conf" ] || exit 0
 
-cmd=""; paths=""
+cmd=""; paths=""; test_cmd=""; explicit=0
 while IFS= read -r line || [ -n "$line" ]; do
 	line="${line%$'\r'}"
-	case "$line" in FORMAT_CMD=*) cmd="${line#FORMAT_CMD=}" ;; FORMAT_PATHS=*) paths="${line#FORMAT_PATHS=}" ;; esac
+	case "$line" in TEST_CMD=*) test_cmd="${line#TEST_CMD=}" ;; FORMAT_CMD=*) explicit=1; cmd="${line#FORMAT_CMD=}" ;; FORMAT_PATHS=*) paths="${line#FORMAT_PATHS=}" ;; esac
 done <"$conf"
 [ -n "$paths" ] || exit 0
 
@@ -23,6 +23,11 @@ done <"$conf"
 if [ "${1:-}" = --matches-file ]; then
 	path="${2:-}"
 else
+	if [[ $explicit == 0 && $test_cmd == 'scripts/dev.sh verify' ]]; then
+		# 자동 포맷은 경로와 실행 설정이 모두 지정된 경우에만 허용한다.
+		(cd "$proj" && "$root/scripts/dev.sh" slots) | grep -qx 'fmt=사용' || exit 0
+		printf -v cmd '%q fmt' "$root/scripts/dev.sh"
+	fi
 	case "$cmd" in '' | '(없음)'* | '{'*'}') exit 0 ;; esac
 	input=""
 	IFS= read -r -d '' input || :

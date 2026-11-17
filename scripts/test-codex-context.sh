@@ -450,6 +450,17 @@ def format_patch(f, patch, exit_code=0):
                            'tool_response': {'exit_code': exit_code}})
 
 
+def patch_once(f):
+    f.set_conf('FORMAT_PATHS', '*.py')
+    f.set_conf('FORMAT_CMD', 'echo hit >> calls')
+    for name in ('a.py', 'b.py'):
+        (f.root / name).write_text('x=1')
+    format_patch(f, '*** Add File: note.md\n+x\n*** Add File: a.py\n+x\n*** Add File: b.py\n+x')
+    require((f.root / 'calls').read_text().splitlines() == ['hit'], '전체 포맷 중복')
+
+case('한 패치의 전체 포맷은 첫 매칭 파일에서 한 번만 실행한다', patch_once)
+
+
 def legacy_stamp(f):
     cfg = f.root / 'dev.conf'
     cfg.write_text('TEST_CMD=old')

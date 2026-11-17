@@ -171,15 +171,19 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 state.pop('skipped_test', None)
                 state['generation'] += 1
             if status == 0:
+                formatted = False
                 for path, remains in targets.items():
                     event = dict(normalized, tool_input={'file_path': str(path)})
                     merge(out, common('load-file-guidelines.sh', event))
                     if remains and path.is_file():
-                        if conf.get('FORMAT_FILE_EXEC'):
-                            if common('format-edited-files.sh', event, '--matches-file', str(path)).get('matches'):
-                                merge(out, format_file(root, path, conf['FORMAT_FILE_EXEC']))
-                        else:
-                            merge(out, common('format-edited-files.sh', event))
+                        runner = conf.get('FORMAT_FILE_EXEC')
+                        if not formatted and conf.get('FORMAT_PATHS') and common(
+                                'format-edited-files.sh', event, '--matches-file', str(path)).get('matches'):
+                            if runner:
+                                merge(out, format_file(root, path, runner))
+                            else:
+                                formatted = True
+                                merge(out, common('format-edited-files.sh', event))
                         feedback = root / '.codex/corrections/feedback'
                         if path.suffix == '.md' and path.is_relative_to(feedback):
                             text = path.read_text()

@@ -14,7 +14,7 @@
 
 ## 산출물 등록부
 
-위쪽은 하네스가 정한 작업 산출물이라 **경로 패턴이 모든 프로젝트에 같다** — `{{슬롯}}`만 `.harness/harness.conf` 값으로 읽으면 된다. 아래쪽 "프로젝트 문서" 행은 **값 자체가 저장소마다 다르다** — `setup`이 채우며, 여기엔 이 저장소(하네스 템플릿 자체)의 `.harness/harness.conf` 값을 그대로 옮겨 적었다.
+기존 명세와 감사 문서는 원래 경로와 양식을 유지한다. 새 문서는 프로젝트 지침과 거기에서 연결한 등록부를 우선한다. 지정이 없으면 아래 기본 양식을 쓴다. 프로젝트별 경로는 `.harness/harness.conf`에서 확인한다.
 
 | 산출물 | 만드는 것 | 저장 경로 | 유형 | 템플릿 |
 |--------|-----------|-----------|------|--------|
@@ -24,7 +24,7 @@
 | 하네스 회고 백로그 | `retro` 스킬 | `{{문서 루트}}/audits/harness-retro-codex.md`(Codex) | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 아키텍처 결정 (ADR) | 사용자 승인 후 수동 작성 | `{{결정 기록}}/{번호}-{kebab-case}.md` | 설명 | [`explanation-doc.md`](explanation-doc.md) "작업 산출물로 쓸 때" |
 | 하네스 슬롯 값 | `setup` 스킬 | `.harness/harness.conf` | 참조 | 키 목록은 하네스 플러그인의 `scripts/harness-keys.txt` |
-| 작업 보고서 (`report.md`) | 독립 검토가 필요한 작업의 검증 결과를 담을 기존 스펙·감사 문서가 없을 때 | `{{문서 루트}}/reports/{YYYY-MM-DD}-{kebab-topic}.md` | 참조 | [`reference-doc.md`](reference-doc.md) "작업 보고서" |
+| 작업 보고서 | 독립 검토가 필요한 작업의 검증 결과를 담을 기존 스펙·감사 문서가 없을 때 | `{{문서 루트}}/reports/{YYYY-MM-DD}-{kebab-topic}.md` | 참조 | [`reference-doc.md`](reference-doc.md) "작업 보고서" |
 | 안 하기로 한 것 | 검토 후 기각 결정이 날 때 (보고·`retro`) | `{{문서 루트}}/out-of-scope/README.md` — 이 저장소 이력, 배달 안 함 | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 하네스 설계 배경 | 사용자 승인 후 수동 작성 | `{{문서 루트}}/harness/README.md` · `harness-engineering.md` — 이 저장소 이력, 배달 안 함 | 설명 | [`explanation-doc.md`](explanation-doc.md) |
 | 폴더 인덱스 | 사용자 승인 후 수동 작성 | `{{문서 루트}}/README.md` · 하위 `README.md` | 참조 | [`reference-doc.md`](reference-doc.md) |
@@ -55,7 +55,7 @@ toss의 [테크니컬 라이팅 가이드](https://github.com/toss/technical-wri
 1. `documentation.md`의 판정 순서로 유형을 정한다.
 2. 위 등록부에 이미 있는 산출물이면 해당 템플릿의 **"작업 산출물로 쓸 때"** 절이나 스킬의 골격을 복사한다. 없으면 **"골격"** 절을 복사한다.
 3. 대괄호 `[...]` 안내문을 실제 내용으로 바꾼다 — 안내문이 남아 있으면 미완성이다.
-4. 하네스 플러그인의 `scripts/check-doc-style.sh <파일>`로 구조·문장 검사를 통과한다 (Claude가 커밋할 때 승인 창 훅도 같은 검사를 한다).
+4. 하네스 플러그인의 `scripts/check-doc-style.sh <파일>`로 구조·문장 검사를 통과한다.
 5. 새 문서이므로 **검증 문서 품질 게이트** 대상이다 — `doc-reviewer`로 확인한다.
 
 ## 관련 문서

@@ -257,6 +257,27 @@ def configured(f):
 case('설정 주입이면 단일 공통 설정의 값을 사용한다', configured)
 
 
+def slot_names(f):
+    f.set_conf('TEST_CMD', 'private-test-command')
+    def lookup(*args):
+        return subprocess.run([sys.executable, '-I', str(REPO / 'plugin/scripts/read-slots.py'), *args],
+                              cwd=f.root, capture_output=True, text=True)
+
+    names = lookup('--list')
+    require(names.returncode == 0 and '테스트 명령' in names.stdout and 'private-test-command' not in names.stdout,
+            '값을 노출하지 않는 슬롯 이름 목록이 없음')
+    invalid = lookup('TEST_CMD', 'unknown-slot')
+    require(invalid.returncode == 2 and not invalid.stdout and names.stdout.strip() in invalid.stderr
+            and 'private-test-command' not in invalid.stderr, '오류 시 등록 이름 누락 또는 설정값 노출')
+    valid = lookup('TEST_CMD', '테스트 명령', '{{테스트 명령}}')
+    require(valid.returncode == 0 and valid.stdout.count('private-test-command') == 1, '별칭 중복 또는 조회 실패')
+
+
+case('슬롯 이름 탐색과 입력 오류는 값 없이 안내하고 동일 슬롯은 한 번만 반환한다', slot_names)
+
+
+
+
 def runtime(f):
     text = strings(f.call('runtime', {'hook_event_name': 'SessionStart'}))
     require('check-codex-approval.py' in text and '승인' in text and '확인' in text,

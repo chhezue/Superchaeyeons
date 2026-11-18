@@ -9,9 +9,11 @@ import subprocess
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('slots', nargs='+', help='키 또는 한국어 슬롯 이름')
+    parser.add_argument('--list', action='store_true', help='값 없이 등록된 슬롯 이름만 표시')
+    parser.add_argument('slots', nargs='*', help='키 또는 한국어 슬롯 이름')
     args = parser.parse_args()
     plugin = Path(__file__).resolve().parents[1]
+    # [1단계: 이름 확인] 목록과 입력 오류는 프로젝트 설정을 읽지 않는다.
     names = {}
     for line in (plugin / 'scripts/harness-keys.txt').read_text().splitlines():
         columns = line.split('\t')
@@ -19,8 +21,14 @@ def main():
             key, _, label = columns[:3]
             for name in (key, label, label.strip('{}')):
                 names[name] = label
-    if any(name not in names for name in args.slots):
-        parser.error('등록된 슬롯 키나 이름을 지정하세요.')
+    labels = ', '.join(label.strip('{}') for label in dict.fromkeys(names.values()))
+    if args.list and not args.slots:
+        print(labels)
+        return
+    if args.list or not args.slots or any(name not in names for name in args.slots):
+        parser.error('등록된 슬롯 키나 이름을 지정하세요. 사용 가능한 이름 — ' + labels)
+
+    # [2단계: 값 조회] 기존 설정 훅의 경로 선택과 오류 처리를 그대로 따른다.
     git = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
     root = Path(git.stdout.strip()) if not git.returncode else Path.cwd()
     result = subprocess.run(['/bin/bash', str(plugin / 'hooks/load-project-settings.sh'), '--all'],

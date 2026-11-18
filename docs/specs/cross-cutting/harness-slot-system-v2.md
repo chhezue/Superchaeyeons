@@ -75,7 +75,7 @@ baro 쪽은 반대 방향으로 오염됐다 — `researcher.md`에 Spring AI 1.
 
 ### 관련 문서
 
-- [`.claude/rules/harness-map.md`](../../../.claude/rules/harness-map.md) — 현행 슬롯 체계 (v1)
+- [당시 슬롯 체계 원본](https://github.com/chhezue/Superchaeyeons/blob/b20efa2a5056935a3636dda37f70ac5d4e513822/.claude/rules/harness-map.md) — v1의 `.claude/rules/harness-map.md`
 - [`docs/harness/README.md`](../../harness/README.md) — 4개 레이어 구조. **G1·G4는 훅으로 판정 불가**라고 스스로 진단
 - [`AGENTS.md`](../../../AGENTS.md) — "슬롯을 늘리지 않는다"·"core에 프로젝트 고유 사실 금지"
 

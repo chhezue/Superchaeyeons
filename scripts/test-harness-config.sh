@@ -61,12 +61,15 @@ class Fixture:
         path.write_bytes(content if isinstance(content, bytes) else content.encode())
         return path
 
-    def run(self, target='codex', apply=False, expected=0, project=None, parse=True, summary=False):
+    def run(self, target='codex', apply=False, expected=0, project=None, parse=True, summary=False, extra=()):
         args = [sys.executable, '-I', str(CONFIGURE), '--project', str(project or self.root),
-                '--target', target]
+                '--target', target, *extra]
         if summary:
             args.append('--summary')
         if apply:
+            if '--expect' not in args and '--role' not in args and expected != 2:
+                preview = self.run(target=target, project=project, extra=extra, expected=expected)
+                args.extend(['--expect', preview['plan_sha256']])
             args.append('--apply')
         run = subprocess.run(args, cwd=self.root, env=self.env, text=True, capture_output=True)
         require(run.returncode == expected,
@@ -216,6 +219,17 @@ def preserve_codex(f):
 case('Codex 설정을 합칠 때 기존 값과 주석을 보존한다', preserve_codex)
 
 
+def changed_plan(f):
+    f.run(apply=True, expected=2, parse=False)
+    plan = f.run(summary=True)
+    f.write('.gitignore', 'keep\n')
+    f.run(apply=True, extra=['--expect', plan['plan_sha256']], expected=1)
+    require(not (f.root / '.codex').exists(), '계획 밖 적용')
+    require((f.root / '.gitignore').read_text() == 'keep\n', '기존 파일 변경')
+
+case('전체 설치도 미리보기 뒤 변경을 거부한다', changed_plan)
+
+
 def roles(f):
     f.run(target='codex', apply=True)
     for role in ROLES:
@@ -226,6 +240,7 @@ def roles(f):
         require(body in data.get('developer_instructions', ''), '공통 역할 본문이 빠짐: ' + role)
         require('model' not in data, '역할 모델을 부모에게서 상속하지 않음: ' + role)
         if role == 'test-writer':
+            require('check-codex-approval.py' not in data['developer_instructions'], '셸 없는 역할에 승인 검사 위임')
             require(data.get('features', {}).get('shell_tool') is False, 'test-writer의 shell 도구가 열려 있음')
 
 
@@ -259,6 +274,74 @@ def conflict_atomic(f):
 
 
 case('기존 다른 역할과 충돌하면 전체 적용을 거절하고 아무 파일도 바꾸지 않는다', conflict_atomic)
+
+
+def selected_roles(f):
+    f.run(apply=True)
+    f.write('.harness/harness.conf', 'SCOPE=server\n')
+    f.write('.codex/config.toml', '# keep\n')
+    f.write('.codex/agents/doc-reviewer.toml', 'name = "custom"\n')
+    rel = '.codex/agents/researcher.toml'
+    current = (f.root / rel).read_bytes()
+    marker = current.splitlines()[0] + b'\n# content-sha256: '
+
+    def previous(body):
+        f.write(rel, marker + hashlib.sha256(body).hexdigest().encode() + b'\n' + body)
+
+    previous(b'name = "older"\n')
+    before = snapshot(f.root)
+    args = ['--role', 'researcher']
+    preview = f.run(extra=args, summary=True)
+    require(snapshot(f.root) == before and len(preview['files']) == 1, '미리보기 범위')
+    require(preview['files'][0]['before_sha256'] == hashlib.sha256(before[rel]).hexdigest(), '원본 식별')
+    require('older' in f.run(extra=args)['files'][0]['diff'], '차이 누락')
+    f.run(extra=args, apply=True, expected=2, parse=False)
+    previous(b'name = "changed"\n')
+    changed = snapshot(f.root)
+    f.run(extra=args + ['--expect', preview['plan_sha256']], apply=True, expected=1)
+    f.run(extra=['--role', 'doc-reviewer'], expected=1)
+    require(snapshot(f.root) == changed, '계획 변경 또는 충돌 시 쓰기')
+    token = f.run(extra=args)['plan_sha256']
+    f.run(extra=args + ['--expect', token], apply=True)
+    require(snapshot(f.root) == {**before, rel: current}, '선택 외 변경')
+    require(not f.run(extra=args)['files'], '재계획에 변경이 남음')
+
+
+case('승인한 역할만 갱신하고 슬롯과 직접 편집한 파일을 보존한다', selected_roles)
+
+
+def interrupted(f):
+    import runpy
+    from unittest.mock import patch
+    from contextlib import redirect_stdout
+    import io
+    f.run(apply=True)
+    (f.root / '.codex/agents/test-writer.toml').unlink()
+    rel = '.codex/agents/researcher.toml'
+    original = (f.root / rel).read_bytes()
+    body = b'name = "older"\n'
+    header = original.splitlines()[0] + b'\n# content-sha256: '
+    f.write(rel, (header + hashlib.sha256(body).hexdigest().encode() + b'\n' + body).replace(b'\n', b'\r\n'))
+    before = snapshot(f.root)
+    args = ['--role', 'researcher', '--role', 'test-writer']
+    plan = f.run(extra=args)
+    require(len(plan['files']) == 2, '두 역할 변경 누락')
+    replace = os.replace
+
+    def fail_second(src, dst):
+        if Path(dst).name == 'test-writer.toml':
+            raise OSError('simulated failure')
+        replace(src, dst)
+
+    argv = [str(CONFIGURE), '--project', str(f.root), *args, '--apply', '--expect', plan['plan_sha256']]
+    main = runpy.run_path(str(CONFIGURE))['main']
+    with patch.object(sys, 'argv', argv), patch.object(os, 'replace', fail_second), redirect_stdout(io.StringIO()):
+        require(main() == 1, '교체 실패 누락')
+    require(snapshot(f.root) == before, '원본 바이트 복원 또는 임시 파일 정리 실패')
+    f.run(extra=args + ['--expect', plan['plan_sha256']], apply=True)
+
+
+case('두 번째 교체 실패 시 이전 파일을 복원하고 재시도할 수 있다', interrupted)
 
 
 def idempotent(f):

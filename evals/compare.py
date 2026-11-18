@@ -43,12 +43,12 @@ def compare(before, source):
         cmd = ['python3', '-I', PLUGIN / 'scripts/configure-harness.py', '--project', root]
         plan = json.loads(run(*cmd))
         assert not new.exists() and not plan['conflicts']
-        assert json.loads(run(*cmd, '--apply'))['applied']
+        assert json.loads(run(*cmd, '--apply', '--expect', plan['plan_sha256']))['applied']
         assert new.read_bytes() == legacy.read_bytes() == original
         if (source / 'scripts/dev.conf').is_file():
             assert dev.read_bytes() == (source / 'scripts/dev.conf').read_bytes()
         assert expected == lookup()
-        again = json.loads(run(*cmd, '--apply'))
+        again = json.loads(run(*cmd))
         assert not again['files'] and not again['conflicts']
         print(source.name, len(expected), 'slots unchanged, repeat clean')
 

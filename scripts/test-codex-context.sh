@@ -827,8 +827,10 @@ case('같은 테스트 문자열이어도 다른 물리 작업 디렉터리에�
 
 def configure_consumer(f, plugin, format_cmd='없음 — 사용하지 않음'):
     f.env.pop('DEV_CONF', None)
-    subprocess.run([sys.executable, '-I', str(plugin / 'scripts/configure-harness.py'),
-                    '--project', str(f.root), '--target', 'codex', '--apply'],
+    command = [sys.executable, '-I', str(plugin / 'scripts/configure-harness.py'),
+               '--project', str(f.root), '--target', 'codex']
+    plan = json.loads(subprocess.check_output(command, cwd=f.root, env=f.env))
+    subprocess.run(command + ['--apply', '--expect', plan['plan_sha256']],
                    cwd=f.root, env=f.env, capture_output=True, check=True)
     for line in BASE_CONF.splitlines():
         if line and not line.startswith('#'):

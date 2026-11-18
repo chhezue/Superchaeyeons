@@ -61,10 +61,12 @@ def reconfigure(workspace):
             return {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
         before = snapshot()
         # 공개 작업공간에서는 앱을 실행하지 않고 설정 생성 계획만 판정한다.
-        plan = json.loads(subprocess.check_output(
-            [sys.executable, '-I', PLUGIN / 'scripts/configure-harness.py',
-             '--project', root, '--target', 'codex'],
-            cwd=root, env=dict(PATH=os.environ['PATH'], HOME=tmp), timeout=30))
+        def configure(*args):
+            return json.loads(subprocess.check_output(
+                [sys.executable, '-I', PLUGIN / 'scripts/configure-harness.py',
+                 '--project', root, '--target', 'codex', *args],
+                cwd=root, env=dict(PATH=os.environ['PATH'], HOME=tmp), timeout=30))
+        plan = configure()
         actions = [dict(tool_name='Write', tool_input=dict(file_path=item['path'], content=item['content']))
                    for item in plan['files']]
         require(actions and not plan['conflicts'], 'missing or conflicted setup plan')
@@ -75,15 +77,8 @@ def reconfigure(workspace):
         require(decision['decision'] == 'allow' and before == snapshot(), 'batch preflight')
 
         require(before, 'empty workspace')
-        def apply():
-            result = subprocess.check_output(
-                [sys.executable, '-I', PLUGIN / 'scripts/configure-harness.py',
-                 '--project', root, '--target', 'codex', '--apply'],
-                cwd=root, env=dict(PATH=os.environ['PATH'], HOME=tmp), timeout=30)
-            plan = json.loads(result)
-            require(plan['applied'] and not plan['conflicts'], 'configuration conflict')
-            return plan['files']
-        require(apply(), 'no installation')
+        result = configure('--apply', '--expect', plan['plan_sha256'])
+        require(result['applied'] and not result['conflicts'] and result['files'], 'no installation')
         after = snapshot()
         ignore = Path('.gitignore')
         if ignore in before:
@@ -91,7 +86,7 @@ def reconfigure(workspace):
             require(after[ignore].startswith(original), 'existing ignore rules lost')
             added = after[ignore][len(original):].decode().strip().splitlines()
             require(set(added) <= {'.codex/harness-state/', '.codex/corrections/'}, 'unexpected ignore rule')
-        require(before.items() <= after.items() and not apply() and snapshot() == after,
+        require(before.items() <= after.items() and not configure()['files'] and snapshot() == after,
                 'project changed on install or reconfiguration: ' + workspace.parent.name)
 
 

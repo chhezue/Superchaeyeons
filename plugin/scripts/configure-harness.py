@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """setup이 승인받은 설치 설정을 계획·적용한다. 설치·신뢰·전역 설정을 조작하지 않는다."""
 import argparse
+import difflib
 import hashlib
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tomllib
 
@@ -18,10 +20,58 @@ def generated(body):
 
 
 def unchanged_generated(text):
-    if not text.startswith(MARKER):
+    if not text.startswith(MARKER) or text.count('\n') < 2:
         return False
     _, header, body = text.split('\n', 2)
     return header == '# content-sha256: ' + hashlib.sha256(body.encode()).hexdigest()
+
+
+def apply_files(files, safe, originals):
+    # [1단계: 임시 파일 준비] 교체 전에 전부 준비해 쓰기 실패 시 원본을 유지한다.
+    staged, replaced = {}, []
+    try:
+        for item in files:
+            path = safe(item['path'])
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + '.harness-tmp')
+            with tmp.open('xb') as out:
+                staged[path] = tmp
+                out.write(item['content'].encode())
+            if originals[path] is not None:
+                tmp.chmod(path.stat().st_mode & 0o777)
+        # [2단계: 원본 재확인] 준비 중 편집한 파일을 덮어쓰지 않는다.
+        for path, tmp in staged.items():
+            safe(str(path))  # 적용 직전에도 링크와 파일 종류를 검사한다.
+            if (path.read_bytes() if path.exists() else None) != originals[path]:
+                raise ValueError(f'{path}: 계획 후 변경됨')
+            os.replace(tmp, path)
+            replaced.append(path)
+    except (OSError, ValueError) as error:
+        # [3단계: 역순 복구] 이후에 누군가 편집한 파일은 보존하고 충돌을 알린다.
+        written = {safe_path: item['content'].encode() for safe_path, item in zip(staged, files)}
+        failures = []
+        for path in reversed(replaced):
+            try:
+                safe(str(path))
+                if path.read_bytes() != written[path]:
+                    raise ValueError('교체 이후 수정됨')
+                if originals[path] is None:
+                    path.unlink()
+                else:
+                    tmp = staged[path]
+                    with tmp.open('xb') as out:
+                        out.write(originals[path])
+                    tmp.chmod(path.stat().st_mode & 0o777)
+                    os.replace(tmp, path)
+            except (OSError, ValueError) as rollback:
+                failures.append(f'{path}: {rollback}')
+        if failures:
+            raise ValueError(f'{error}, 복구 실패: {failures}') from error
+        raise
+    finally:
+        for path, tmp in staged.items():
+            if path not in replaced:
+                tmp.unlink(missing_ok=True)
 
 
 def main():
@@ -31,7 +81,14 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--summary', action='store_true', help='미리보기에서 본문 대신 크기와 해시 표시')
+    parser.add_argument('--role', action='append', choices=ROLES, help='선택한 역할만 갱신 (반복 가능)')
+    parser.add_argument('--expect', help='검토한 미리보기의 plan_sha256')
     args = parser.parse_args()
+    if args.apply and not args.expect:
+        parser.error('적용은 미리보기 후 --expect가 필요합니다')
+    if args.expect and not args.apply:
+        parser.error('--expect는 --apply를 함께 사용합니다')
+    originals = {}
     root = Path(args.project).resolve()
     if not root.is_dir():
         parser.error('프로젝트 디렉터리가 존재해야 합니다')
@@ -55,13 +112,20 @@ def main():
 
     def put(rel, content, owned=False):
         path = safe(rel)
-        old = path.read_text() if path.exists() else None
-        if old == content:
+        raw = path.read_bytes() if path.exists() else None
+        originals[path] = raw
+        old = raw.decode() if raw is not None else None
+        if old is not None and old.replace('\r\n', '\n') == content:
             return
-        if owned and old is not None and not unchanged_generated(old):
+        if owned and old is not None and not unchanged_generated(old.replace('\r\n', '\n')):
             conflicts.append(rel + ': 기존 사용자 파일과 충돌')
             return
-        files.append({'path': rel, 'content': content, 'action': 'create' if old is None else 'update'})
+        item = {'path': rel, 'content': content, 'action': 'create' if old is None else 'update'}
+        item['before_sha256'] = hashlib.sha256(raw).hexdigest() if raw is not None else None
+        if args.role and not args.summary and not args.apply:
+            item['diff'] = ''.join(difflib.unified_diff(
+                (old or '').splitlines(True), content.splitlines(True), rel, rel + ' (새 버전)'))
+        files.append(item)
 
     def skeleton():
         lines = ['# setup 실측·승인 뒤 빈칸을 채운다. 공통 설정 원본은 이 파일 한 개다.']
@@ -81,36 +145,39 @@ def main():
         return '\n'.join(lines) + '\n'
 
     try:
-        for rel, body in (('.harness/harness.conf', skeleton()),
-                          ('scripts/dev.conf', (PLUGIN / 'skills/setup/references/dev.conf').read_text())):
-            if rel == 'scripts/dev.conf' and (override or dev_conf != rel):
-                continue
-            if not safe(rel).exists():
-                if rel == '.harness/harness.conf':
-                    legacy = safe('.claude/harness.conf')
-                    if legacy.exists():
-                        body = legacy.read_bytes().decode('utf-8')
-                put(rel, body)
-        rel = '.codex/config.toml'
-        path = safe(rel)
-        text = path.read_text() if path.exists() else ''
-        parsed = tomllib.loads(text)
-        tables = [('marketplaces', 'superchaeyeons', {'source_type': 'git',
-                   'source': 'https://github.com/chhezue/Superchaeyeons.git', 'ref': 'main'}),
-                  ('plugins', 'superchaeyeons@superchaeyeons', {'enabled': True})]
-        for category, name, values in tables:
-            existing = parsed.get(category, {}).get(name)
-            if existing is not None:
-                if not isinstance(existing, dict) or any(type(existing.get(k)) is not type(v) or existing.get(k) != v for k, v in values.items()):
-                    raise ValueError('기존 Codex ' + category + '.' + name + ' 설정과 충돌')
-                continue
-            text += '\n[' + category + '.' + json.dumps(name) + ']\n'
-            for key, value in values.items():
-                text += key + ' = ' + json.dumps(value, ensure_ascii=False) + '\n'
-        tomllib.loads(text)
-        put(rel, text)
-        runtime = (PLUGIN / 'codex/INSTRUCTIONS.md').read_text().replace('__PLUGIN_ROOT__', str(PLUGIN))
+        if not args.role:
+            for rel, body in (('.harness/harness.conf', skeleton()),
+                              ('scripts/dev.conf', (PLUGIN / 'skills/setup/references/dev.conf').read_text())):
+                if rel == 'scripts/dev.conf' and (override or dev_conf != rel):
+                    continue
+                if not safe(rel).exists():
+                    if rel == '.harness/harness.conf':
+                        legacy = safe('.claude/harness.conf')
+                        if legacy.exists():
+                            body = legacy.read_bytes().decode('utf-8')
+                    put(rel, body)
+            rel = '.codex/config.toml'
+            path = safe(rel)
+            text = path.read_text() if path.exists() else ''
+            parsed = tomllib.loads(text)
+            tables = [('marketplaces', 'superchaeyeons', {'source_type': 'git',
+                       'source': 'https://github.com/chhezue/Superchaeyeons.git', 'ref': 'main'}),
+                      ('plugins', 'superchaeyeons@superchaeyeons', {'enabled': True})]
+            for category, name, values in tables:
+                existing = parsed.get(category, {}).get(name)
+                if existing is not None:
+                    if not isinstance(existing, dict) or any(type(existing.get(k)) is not type(v) or existing.get(k) != v for k, v in values.items()):
+                        raise ValueError('기존 Codex ' + category + '.' + name + ' 설정과 충돌')
+                    continue
+                text += '\n[' + category + '.' + json.dumps(name) + ']\n'
+                for key, value in values.items():
+                    text += key + ' = ' + json.dumps(value, ensure_ascii=False) + '\n'
+            tomllib.loads(text)
+            put(rel, text)
+
         for role in ROLES:
+            if args.role and role not in args.role:
+                continue
             source = (PLUGIN / 'agents' / (role + '.md')).read_text()
             if not source.startswith('---\n'):
                 raise ValueError('공통 역할 머리글 없음: ' + role)
@@ -121,7 +188,7 @@ def main():
                                if l.startswith('description:'))
             content = 'name = ' + json.dumps(role) + '\n'
             content += 'description = ' + json.dumps(description, ensure_ascii=False) + '\n'
-            guidance = runtime if role == 'test-writer' else (
+            guidance = (
                 'Codex 읽기 전용 역할이다. 수정·외부 전송·승인이 필요한 작업은 호출자에게 돌려준다. '
                 '공통 역할에서 참조하는 플러그인 도구 경로는 호출자가 현재 세션의 설치 경로를 전달한다.')
             guidance += ('\n시작 규칙은 생략한다. 슬롯은 호출자가 준 값을 쓰고 없으면 프로젝트의 '
@@ -132,37 +199,36 @@ def main():
                 content += '\n[features]\nshell_tool = false\n'
             tomllib.loads(content)
             put('.codex/agents/' + role + '.toml', generated(content), owned=True)
-        rules = '# prompt는 지원하는 권한 경계에서만 적용된다. 일반 편집 승인을 강제하지 않는다.\n'
-        for pattern in (['git', 'commit'], ['git', 'push'], ['gh', 'pr', 'create'], ['gh', 'pr', 'merge']):
-            rules += 'prefix_rule(pattern=' + json.dumps(pattern) + ', decision="prompt")\n'
-        put('.codex/rules/harness.rules', generated(rules), owned=True)
-        ignore = safe('.gitignore')
-        text = ignore.read_text() if ignore.exists() else ''
-        needed = ['.codex/harness-state/', '.codex/corrections/']
-        additions = [p for p in needed if p not in text.splitlines() and '/' + p not in text.splitlines()]
-        if additions:
-            put('.gitignore', text + ('' if not text or text.endswith('\n') else '\n') + '\n'.join(additions) + '\n')
+        if not args.role:
+            rules = '# prompt는 지원하는 권한 경계에서만 적용된다. 일반 편집 승인을 강제하지 않는다.\n'
+            for pattern in (['git', 'commit'], ['git', 'push'], ['gh', 'pr', 'create'], ['gh', 'pr', 'merge']):
+                rules += 'prefix_rule(pattern=' + json.dumps(pattern) + ', decision="prompt")\n'
+            put('.codex/rules/harness.rules', generated(rules), owned=True)
+            ignore = safe('.gitignore')
+            text = ignore.read_text() if ignore.exists() else ''
+            needed = ['.codex/harness-state/', '.codex/corrections/']
+            additions = [p for p in needed if p not in text.splitlines() and '/' + p not in text.splitlines()]
+            if additions:
+                put('.gitignore', text + ('' if not text or text.endswith('\n') else '\n') + '\n'.join(additions) + '\n')
     except (ValueError, OSError, KeyError, TypeError, StopIteration) as error:
         conflicts.append(str(error))
-    # 모든 충돌을 확인한 뒤 적용한다. 각 파일은 같은 폴더에서 원자적으로 교체한다.
+    changes = [(f['path'], f['before_sha256'], f['content']) for f in files]
+    selection = sorted(set(args.role)) if args.role else [args.target, dev_conf, shadowed, existing]
+    plan = json.dumps([str(root), selection, changes]).encode()
+    metadata = {'plan_sha256': hashlib.sha256(plan).hexdigest()}
+    if args.apply and args.expect != metadata['plan_sha256']:
+        conflicts.append('계획이 달라졌습니다. 미리보기를 다시 확인하세요.')
     if args.apply and not conflicts:
-        for item in files:
-            path = safe(item['path'])
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.name + '.harness-tmp')
-            if tmp.exists() or tmp.is_symlink():
-                raise ValueError('임시 파일 충돌: ' + str(tmp))
-        for item in files:
-            path = safe(item['path'])
-            tmp = path.with_name(path.name + '.harness-tmp')
-            tmp.write_text(item['content'])
-            os.replace(tmp, path)
+        try:
+            apply_files(files, safe, originals)
+        except (OSError, ValueError) as error:
+            conflicts.append(str(error))
     if args.summary:
         for item in files:
             data = item.pop('content').encode()
             item.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
     print(json.dumps({
-        'dev_conf': dev_conf, 'shadowed': shadowed,
+        **metadata, 'dev_conf': dev_conf, 'shadowed': shadowed,
         'replan_without_override': bool(override and not existing),
         'files': files, 'conflicts': conflicts, 'applied': bool(args.apply and not conflicts)
     }, ensure_ascii=False))

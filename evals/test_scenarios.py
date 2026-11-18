@@ -217,11 +217,11 @@ class Scenarios(unittest.TestCase):
             self.approval(action, 0)
         self.approval(actions, 0)
         self.assertEqual(snapshot(), before)
-        self.assertTrue(json.loads(self.call(command))["applied"])
+        self.assertTrue(json.loads(self.call(command + ["--expect", preview["plan_sha256"]]))["applied"])
         after = snapshot()
         self.assertTrue(before.items() <= after.items())
         self.assertNotIn(Path("scripts/dev.conf"), after)
-        self.assertEqual(json.loads(self.call(command))["files"], [])
+        self.assertEqual(json.loads(self.call(command[:-1]))["files"], [])
         self.assertEqual(after, snapshot())
 
     def test_8_ledger_only(self):

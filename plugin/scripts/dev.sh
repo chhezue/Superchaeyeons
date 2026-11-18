@@ -4,7 +4,7 @@
 # 스펙: {{스펙 저장소}}의 cross-cutting/dev-script.md (이 머리가 동사·종료 코드·출력·설정 키의 SSOT)
 #
 # 사용:
-#   plugin/scripts/dev.sh build | test [인자…] | fmt | deps | start | stop | status | logs [N]
+#   plugin/scripts/dev.sh build | verify | test [인자…] | fmt | deps | start | stop | status | logs [N]
 #   DEV_CONF=<경로> plugin/scripts/dev.sh …      # 다른 설정 파일 (scripts/test-dev.sh가 쓴다)
 #
 # 설정 파일은 프로젝트에서 DEV_CONF → 저장소 루트 dev.conf → scripts/dev.conf 순으로 찾는다. scripts/dev.conf는 setup이
@@ -19,10 +19,12 @@
 #   없음: `dev <동사>: 없음 — <이유>` 한 줄
 #
 # dev.conf — 한 줄에 `키=값`. `#` 줄과 빈 줄은 건너뛴다. source하지 않고 줄 단위로 읽으므로 값은 적힌 그대로 쓰인다.
-# 아래 키가 모두 있어야 하고(모르는 키·중복·채우지 않은 `{…}` 값도 exit 2), 해당 없는 키는 `없음 — <이유>`로 적는다.
+# VERIFY_CMD가 없으면 기존 키가 모두 있어야 하고(모르는 키·중복·채우지 않은 `{…}` 값도 exit 2), 해당 없는 키는 `없음 — <이유>`로 적는다.
+#   VERIFY_CMD                        선택 사항. 전체 테스트를 포함한 검증 명령 하나 또는 @test. 인자를 받지 않는다.
+#   통합 설정은 TEST_CMD, TEST_REPORT, LOG_DIR와 사용하는 기능의 키만 요구한다. slots는 명령 없이 이름만 출력한다.
 #   BUILD_CMD · FMT_CMD · DEPS_CMD   빌드 · 포맷 · 의존성 조회 명령
 #   TEST_CMD                          전체 테스트 명령. `test` 뒤 인자는 이 명령 뒤에 그대로 붙는다
-#   TEST_REPORT                       `junit:<경로 패턴>`(여러 언어 테스트 도구가 내보내는 junit XML 결과) · `last-line`(출력 마지막 줄을 요약으로)
+#   TEST_REPORT                       `junit:<경로 패턴>`(여러 언어에서 쓰는 XML 결과) · `last-line`(마지막 줄과 판독 가능한 실행·건너뜀 수)
 #   RUN_ENV                           모든 명령에 넘길 환경 변수 `K=V K2=V2` — 비밀값은 적지 않는다
 #   SERVICES                          앱보다 먼저 띄울 compose 서비스 이름(공백 구분)
 #   EXTRA_CONTAINERS                  compose에 없는 의존 서비스 `이름,이미지,포트`(공백 구분)
@@ -49,8 +51,8 @@ env_missing() { echo "dev ${verb:-?}: 환경 없음 — $1"; exit 2; }
 command -v python3 >/dev/null 2>&1 || env_missing "python3 없음"
 
 case "$verb" in
-build | test | fmt | deps | start | stop | status | logs) ;;
-*) echo "사용: plugin/scripts/dev.sh build | test [인자…] | fmt | deps | start | stop | status | logs [N]"; exit 2 ;;
+slots | build | verify | test | fmt | deps | start | stop | status | logs) ;;
+*) echo "사용: plugin/scripts/dev.sh build | verify | test [인자…] | fmt | deps | start | stop | status | logs [N]"; exit 2 ;;
 esac
 
 # ---- 설정 읽기 ----
@@ -59,20 +61,51 @@ esac
 seen=" "
 while IFS= read -r line || [ -n "$line" ]; do
 	case "$line" in '' | '#'*) continue ;; esac
+	[[ "$line" == *=* ]] || env_missing "키=값 형식 필요"
 	key="${line%%=*}"; val="${line#*=}"
 	key="${key//[[:space:]]/}"
-	case " $KEYS " in *" $key "*) ;; *) env_missing "모르는 키 $key ($conf)" ;; esac
+	[[ "$key" =~ ^[A-Z][A-Z_]*$ ]] || env_missing "잘못된 키"
+	case " $KEYS VERIFY_CMD " in *" $key "*) ;; *) env_missing "모르는 키 $key ($conf)" ;; esac
 	case "$seen" in *" $key "*) env_missing "키 중복 $key ($conf)" ;; esac
 	seen="$seen$key "
 	val="${val#"${val%%[![:space:]]*}"}"; val="${val%"${val##*[![:space:]]}"}"
 	[[ "$val" == \{*\} ]] && env_missing "채우지 않은 값 $key=$val ($conf)"
 	printf -v "CONF_$key" '%s' "$val"
 done <"$conf"
-for k in $KEYS; do case "$seen" in *" $k "*) ;; *) env_missing "필수 키 없음 $k ($conf)" ;; esac; done
+# 기존 설정은 누락 검사까지 유지한다. 통합 검증을 선택한 경우에만 선택 항목을 생략한다.
+required="$KEYS"
+if [[ "$seen" == *" VERIFY_CMD "* ]]; then
+	required="VERIFY_CMD TEST_CMD TEST_REPORT LOG_DIR"
+	for k in $KEYS; do
+		name="CONF_$k"
+		case "$seen" in *" $k "*) [ -n "${!name}" ] || env_missing "빈 값 $k" ;; *) printf -v "CONF_$k" '%s' '없음 — 미설정' ;; esac
+	done
+	[[ $CONF_START_CMD == 없음* ]] || required="$required APP_PORT HEALTH_URL WAIT_HEALTH"
+	[[ $CONF_SERVICES == 없음* && $CONF_EXTRA_CONTAINERS == 없음* ]] || required="$required WAIT_SERVICES"
+	case "$CONF_TEST_REPORT" in last-line|junit:?*) ;; *) env_missing "TEST_REPORT 형식 오류" ;; esac
+	for k in $required; do
+		name="CONF_$k"
+		[[ -n ${!name} && ${!name} != 없음* ]] || env_missing "필수 키 누락 $k"
+	done
+fi
+for k in $required; do case "$seen" in *" $k "*) ;; *) env_missing "필수 키 없음 $k ($conf)" ;; esac; done
+if [[ $verb == verify || $verb == slots ]]; then
+	[ "$#" = 0 ] && [ -n "${CONF_VERIFY_CMD:-}" ] || env_missing "VERIFY_CMD 설정과 인자 없는 호출 필요"
+fi
 c() { local v="CONF_$1"; printf '%s' "${!v}"; }
 
 none() { [[ "$1" == 없음* ]]; }
 num() { [[ "$1" =~ ^[0-9]+$ ]] || env_missing "$2 값이 숫자가 아님 ($1)"; }
+if [ "$verb" = slots ]; then
+	for pair in BUILD_CMD:build FMT_CMD:fmt DEPS_CMD:deps; do
+		key=${pair%:*}
+		if [[ $seen != *" $key "* ]]; then echo "${pair#*:}=미설정"
+		elif none "$(c "$key")"; then echo "${pair#*:}=(없음)"
+		elif [ -n "$(c "$key")" ]; then echo "${pair#*:}=사용"
+		else env_missing "$key 빈 값"; fi
+	done
+	exit 0
+fi
 log_dir="$(c LOG_DIR)"; none "$log_dir" && env_missing "LOG_DIR는 없음일 수 없음"
 mkdir -p "$log_dir" 2>/dev/null || env_missing "LOG_DIR를 만들 수 없음 ($log_dir)"
 log="$log_dir/$verb.log"
@@ -143,9 +176,19 @@ run_simple() { # run_simple <키>
 
 run_test() {
 	local cmd="$(c TEST_CMD)" report="$(c TEST_REPORT)"
+	if [[ $verb == verify && ${CONF_VERIFY_CMD:-} != @test ]]; then cmd="$CONF_VERIFY_CMD"; fi
 	none "$cmd" && { echo "dev test: $cmd"; exit 0; }
 	local a; for a in "$@"; do cmd+=" $(printf '%q' "$a")"; done
 	guard_check "$cmd"
+	local -a shell=(bash)
+	if [ "$verb" = verify ]; then
+		# [통합 명령 확인] 별도 승인이 필요한 행동은 검증에 섞지 않는다.
+		local action
+		action="$(python3 -I -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$cmd")" || env_missing "검증 명령 확인 실패"
+		printf '%s' "$action" | PLUGIN_ROOT="$plugin_root" HARNESS_PROJECT_DIR="$root" python3 -I "$plugin_root/scripts/check-codex-approval.py" >/dev/null || env_missing "승인 대상 또는 판정 불가 명령을 검증에서 분리하세요"
+		# 앞 단계나 파이프가 실패했을 때 뒤의 성공으로 가리지 않는다.
+		shell+=(-e -o pipefail)
+	fi
 	# 초 단위 시간 비교로 직전 실행의 파일을 다시 집계하지 않도록 변경 전 서명을 보존한다.
 	local previous
 	if [[ "$report" == junit:* ]]; then
@@ -159,7 +202,7 @@ PYTHON
 )" || env_missing "기존 검사 결과 확인 불가"
 	fi
 	local t0; t0=$(date +%s)
-	bash -c "$cmd" >"$log" 2>&1 </dev/null
+	"${shell[@]}" -c "$cmd" >"$log" 2>&1 </dev/null
 	local rc=$?
 	case "$report" in
 	junit:*)
@@ -212,6 +255,10 @@ PY
 			exit 2
 		fi
 		local skip=""; [ "${skipped:-0}" -gt 0 ] && skip=" · 건너뜀 $skipped"
+		if [ "$verb" = verify ]; then
+			echo "dev verify: 통과 — 실행 $((total - skipped))개 · 건너뜀 ${skipped}개"
+			exit 0
+		fi
 		echo "dev test: 통과 — 테스트 ${total}개${skip} · $(secs "$t0") · 실행 $((total - skipped))개 · 건너뜀 ${skipped}개"
 		;;
 	*)
@@ -225,6 +272,11 @@ PY
 		fi
 		if [ "$rc" -ne 0 ] || [ "$evidence" = failed ]; then
 			fail_out 1 "$(tail_lines "$log" 10)"
+		fi
+		if [ "$verb" = verify ]; then
+			[[ $evidence == 실행* ]] || { echo "dev verify: 미실행 여부 확인 불가 — $log"; exit 2; }
+			echo "dev verify: 통과 — $evidence"
+			exit 0
 		fi
 		if [ "$evidence" = normal ]; then
 			echo "dev test: 명령 종료 — 건수 미확인 · $log"
@@ -437,7 +489,7 @@ case "$verb" in
 build) run_simple BUILD_CMD ;;
 fmt) run_simple FMT_CMD ;;
 deps) run_simple DEPS_CMD ;;
-test) run_test "$@" ;;
+test|verify) run_test "$@" ;;
 start) do_start ;;
 stop) do_stop ;;
 status) do_status ;;

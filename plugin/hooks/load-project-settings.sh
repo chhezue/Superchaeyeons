@@ -68,6 +68,18 @@ while IFS= read -r line || [ -n "$line" ]; do
 	keys="$keys${BASH_REMATCH[1]} "
 done <"$conf"
 
+# 선택한 통합 실행기의 사용 가능 여부만 읽는다. 사용자 지정 명령을 우선한다.
+if [[ ${v_TEST_CMD:-} == 'scripts/dev.sh verify' && ( $keys != *" BUILD_CMD "* || $keys != *" FORMAT_CMD "* || $keys != *" DEPS_CMD "* ) ]]; then
+	availability="$(cd "$proj" && "$root/scripts/dev.sh" slots)" || say "실행 설정 확인 필요" "$hint"
+	while IFS='=' read -r verb state; do
+		case "$verb" in build) key=BUILD_CMD ;; fmt) key=FORMAT_CMD ;; deps) key=DEPS_CMD ;; *) continue ;; esac
+		[[ "$keys" == *" $key "* ]] && continue
+		[ "$state" != 사용 ] || state="scripts/dev.sh $verb"
+		printf -v "v_$key" '%s' "$state"
+		keys="$keys$key "
+	done <<<"$availability"
+fi
+
 table="| 이름 | 값 |$nl|---|---|"
 blank=""
 while IFS=$'\t' read -r key kind label _; do
@@ -81,7 +93,7 @@ while IFS=$'\t' read -r key kind label _; do
 	fi
 	# 설정에는 이식 가능한 명령을 두고 모델에는 현재 설치본을 그대로 실행할 수 있게 보여 준다.
 	case "$key:$val" in
-	'TEST_CMD:scripts/dev.sh test'|'BUILD_CMD:scripts/dev.sh build'|'FORMAT_CMD:scripts/dev.sh fmt'|'DEPS_CMD:scripts/dev.sh deps')
+	'TEST_CMD:scripts/dev.sh verify'|'TEST_CMD:scripts/dev.sh test'|'BUILD_CMD:scripts/dev.sh build'|'FORMAT_CMD:scripts/dev.sh fmt'|'DEPS_CMD:scripts/dev.sh deps')
 		engine="$root/scripts/dev.sh"
 		quoted=${engine//\'/\'\\\'\'}
 		val="'$quoted' ${val#* }"

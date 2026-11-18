@@ -660,6 +660,7 @@ check-approval-required.sh	-;env:HARNESS_PROJECT_DIR=$TMP/doc-commit	0;out~"deny
 
 # Codex 전용 설정. 시작 표에는 작업 범위와 테스트 명령을 남기고 API 등은 필요할 때 읽는다.
 load-project-settings.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf	0;out~작업 범위;out~테스트 명령;out~read-slots.py;out!~API 응답 규격;out!~머지 방식;out!~문서 루트;out!~스펙 저장소	{"hook_event_name":"SessionStart"}
+load-project-settings.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;TEST_CMD=scripts/dev.sh verify	0;out~plugin/scripts/dev.sh.*verify;out~테스트 명령;out~read-slots.py;out!~API 응답 규격;out!~머지 방식;out!~문서 루트;out!~스펙 저장소	{"hook_event_name":"SessionStart"}
 load-project-settings.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;API_DOCS={문서}	0;out~빈칸;out~API_DOCS	{"hook_event_name":"SessionStart"}
 guard-tool-call.py	sub;self=0	2	{"cwd":"$REPO","tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: .harness/harness.conf\n+HARNESS_SELF_EDIT=1\n*** End Patch"}}
 block-out-of-scope-writes.sh	sub;self=0	2;err~설정	{"tool_input":{"file_path":".harness/harness.conf"}}

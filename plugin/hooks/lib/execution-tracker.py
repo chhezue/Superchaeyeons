@@ -102,12 +102,13 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         state.setdefault('generation', 0)
         state.setdefault('pending', {})
         # 설정 변경 시 같은 명령 문자열의 과거 결과도 무효화한다.
-        if conf.get('TEST_CMD', '').strip().endswith('dev.sh test'):
+        verify = conf.get('TEST_CMD') == 'scripts/dev.sh verify'
+        if verify or conf.get('TEST_CMD', '').strip().endswith('dev.sh test'):
             override = os.environ.get('DEV_CONF')
             path = root / (override or ('dev.conf' if (root / 'dev.conf').is_file() else 'scripts/dev.conf'))
             stamp = (hashlib.sha256(os.fsencode(path.resolve()) + b'\0' + path.read_bytes()).hexdigest()
                      if path.is_file() else None)
-            if state.get('verify_config') != stamp or (
+            if (verify and not stamp) or state.get('verify_config') != stamp or (
                     'verify_config' not in state and 'evidence' in state):
                 state.pop('evidence', None)
                 state.pop('skipped_test', None)
@@ -142,7 +143,9 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                         reporter = ('import json,os,sys; print("\\n__HARNESS_TEST_' + nonce
                             + '__:" + json.dumps({"exit_code": int(sys.argv[1]), "cwd": os.getcwd()}))')
                         executable = command
-                        if command.strip() == configured == 'scripts/dev.sh test' and not (cwd / 'scripts/dev.sh').exists():
+                        if verify:
+                            executable = policy['installed_test_command']('verify')
+                        elif command.strip() == configured == 'scripts/dev.sh test' and not (cwd / 'scripts/dev.sh').exists():
                             executable = policy['installed_test_command']()
                         wrapped = ('/bin/bash -c ' + shlex.quote(executable)
                             + '; harness_test_status=$?; python3 -I -c ' + shlex.quote(reporter)
@@ -241,6 +244,11 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 skipped = isinstance(text, str) and re.search(r'^dev test: 없음', text, re.M)
                 empty = summary == 'empty' or (status == 2 and isinstance(text, str)
                                                and text.startswith('dev test: 미실행'))
+                if verify:
+                    skipped = isinstance(text, str) and text.startswith('dev verify: 미실행 —')
+                    if not stamp or not isinstance(text, str) or not re.fullmatch(
+                            r'dev verify: 통과 — 실행 [1-9]\d*개 · 건너뜀 \d+개', text.strip()):
+                        failed = failed or not skipped
                 if empty or skipped or (status == 2 and configured == 'scripts/dev.sh test'):
                     outcome = 'skipped'
                 elif status is None or started != before_generation:

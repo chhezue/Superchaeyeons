@@ -321,13 +321,13 @@ def installed_test_command(verb='test'):
 
 
 def is_installed_test(cmd):
-    if test_words != ['scripts/dev.sh', 'test']:
+    if test_words not in (['scripts/dev.sh', 'test'], ['scripts/dev.sh', 'verify']):
         return False
-    expected = installed_test_command()
+    expected = installed_test_command(test_words[1])
     path, verb = shlex.split(expected)
     # 셸이 실제로 같은 파일을 실행하는 단독 명령만 인정한다.
     double_quoted = re.sub(r'([\\"$`])', r'\\\1', path)
-    return cmd.strip() in (expected, shlex.join([path, verb]), '"' + double_quoted + '" test')
+    return cmd.strip() in (expected, shlex.join([path, verb]), '"' + double_quoted + '" ' + verb)
 
 
 def last_test_run(cmd, mask):
@@ -339,6 +339,8 @@ def last_test_run(cmd, mask):
         word = r"""(?:[\w./:@%+,=-]+|'[^'\n]+'|"[^"$`\\\n]+")"""
         if re.fullmatch(word + '(?:[ \t]+' + word + ')*', configured):
             return 0
+    if configured == 'scripts/dev.sh verify':
+        return -1
     at = -1
     for m in TEST_RUN.finditer(cmd):
         if not mask[m.end(1)]:

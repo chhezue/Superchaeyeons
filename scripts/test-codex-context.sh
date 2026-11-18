@@ -276,6 +276,32 @@ def slot_names(f):
 case('슬롯 이름 탐색과 입력 오류는 값 없이 안내하고 동일 슬롯은 한 번만 반환한다', slot_names)
 
 
+def verify_engine(f):
+    f.env.pop('DEV_CONF', None)
+    f.set_conf('TEST_CMD', 'scripts/dev.sh verify')
+    f.conf.write_text(re.sub(r'^(BUILD_CMD|DEPS_CMD)=.*\n', '', f.conf.read_text(), flags=re.M))
+    cfg = f.root / 'dev.conf'
+    cfg.write_text("VERIFY_CMD=echo '3 passed in 0.4s'\nBUILD_CMD=make build\nTEST_CMD=make test\nTEST_REPORT=last-line\nLOG_DIR=.dev\n")
+    engine = REPO / 'plugin/scripts/dev.sh'
+    command = shlex.quote(str(engine)) + ' verify'
+    context = strings(f.call('config', {'hook_event_name': 'SessionStart', 'source': 'startup'}))
+    require(str(engine) in context and 'verify' in context, '통합 명령 주입 누락')
+    slots = subprocess.check_output([sys.executable, '-I', str(engine.parent / 'read-slots.py'),
+        'BUILD_CMD', 'DEPS_CMD', 'FORMAT_CMD'], cwd=f.root, env=f.env, text=True)
+    require('dev.sh' in slots and 'build' in slots and '포맷 안 함' in slots and '미설정' in slots, '슬롯 해석')
+    f.edit()
+    for cmd, output in [(command, 'OK'), (command + ' -k partial', 'dev verify: 통과 — 실행 3개'),
+                        (command.replace(' verify', ' test'), 'dev test: 통과')]:
+        f.test({'exit_code': 0, 'output': output}, command=cmd)
+        require(is_blocked(f.stop()), '불완전한 통합 검사 인정')
+    result = subprocess.check_output([str(engine), 'verify'], cwd=f.root, env=f.env, text=True)
+    f.test({'exit_code': 0, 'output': result}, command=command)
+    require(not is_blocked(f.stop()), '통합 검사 증거 누락')
+    cfg.write_text(cfg.read_text().replace('3 passed', '4 passed'))
+    require(is_blocked(f.stop()), '실행 설정 변경 후 과거 결과 재사용')
+
+
+case('백엔드 검증 명령과 설정이 일치할 때만 전체 성공을 인정한다', verify_engine)
 
 
 def runtime(f):

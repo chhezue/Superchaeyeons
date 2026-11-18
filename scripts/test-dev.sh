@@ -51,6 +51,41 @@ run() { # run <conf> <동사…> → out·rc 전역
 }
 lines() { printf '%s\n' "$out" | grep -c .; }
 
+# 웹 백엔드의 전체 검증은 테스트를 포함한 승인 명령 하나로 끝낸다.
+compact="$tmp/web.conf"
+web_conf() {
+	printf '%s\n' "TEST_CMD=echo duplicate >> $tmp/calls" "TEST_REPORT=last-line" \
+		"LOG_DIR=$tmp/web-logs" "VERIFY_CMD=$1" >"$compact"
+}
+web_conf "echo once >> $tmp/calls && echo '4 passed in 0.1s'"
+run "$compact" verify
+[ "$rc" = 0 ] && [[ "$out" == 'dev verify: 통과 — 실행 4개'* ]] && [ "$(cat "$tmp/calls")" = once ] && ok '통합 명령만 한 번 실행' || ng '통합 명령만 한 번 실행' "$out"
+run "$compact" verify --tests subset
+[ "$rc" = 2 ] && [ "$(wc -l <"$tmp/calls")" -eq 1 ] && ok '부분 검증 거부' || ng '부분 검증 거부' "$out"
+for cmd in 'echo OK' 'echo "0 skipped in 0.1s"' 'echo "2 skipped in 0.1s"'; do
+	web_conf "$cmd"
+	run "$compact" verify
+	[ "$rc" = 2 ] && [[ "$out" == *미실행* ]] && ok "검증 근거 부족 $cmd" || ng "검증 근거 부족 $cmd" "$out"
+done
+web_conf 'echo "3 passed in 0.2s" && exit 1'
+run "$compact" verify
+[ "$rc" = 1 ] && ok '후속 검사 실패' || ng '후속 검사 실패' "$out"
+web_conf 'false; echo "1 passed in 0.2s"'
+run "$compact" verify
+[ "$rc" = 1 ] && ok '앞 단계 실패 보존' || ng '앞 단계 실패 보존' "$out"
+web_conf 'echo ready'
+echo START_CMD=true >>"$compact"
+run "$compact" verify
+[ "$rc" = 2 ] && [[ "$out" == *APP_PORT* ]] && ok '앱 설정 부분 누락' || ng '앱 설정 부분 누락' "$out"
+
+printf '%s\n' 'VERIFY_CMD=@test' "TEST_CMD=echo '<testsuite><testcase/><testcase><skipped/></testcase></testsuite>' > $tmp/result.xml" \
+	"TEST_REPORT=junit:$tmp/result.xml" "LOG_DIR=$tmp/web-logs" >"$compact"
+run "$compact" verify
+[ "$rc" = 0 ] && [[ "$out" == 'dev verify: 통과 — 실행 1개 · 건너뜀 1개' ]] && ok '새 JUnit 결과만 인정' || ng '새 JUnit 결과만 인정' "$out"
+printf '%s\n' 'VERIFY_CMD=@test' 'TEST_CMD=true' "TEST_REPORT=junit:$tmp/result.xml" "LOG_DIR=$tmp/web-logs" >"$compact"
+run "$compact" verify
+[ "$rc" = 1 ] && ok '오래된 검증 보고서 거부' || ng '오래된 검증 보고서 거부' "$out"
+
 # ---- 설정 파일 ----
 run "$tmp/none.conf" build
 [ "$rc" = 2 ] && ok "설정 파일 없음 → exit 2" || ng "설정 파일 없음 → exit 2 (실제 $rc)" "$out"

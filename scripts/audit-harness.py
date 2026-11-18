@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / 'plugin'
@@ -70,6 +71,15 @@ def audit(root):
         if key not in KEYS and key not in ('POLISH_ENABLED', 'AUTO_ANALYZE'):
             warnings.append('unknown ' + key)
         values[key] = value
+    if values.get('TEST_CMD') == 'scripts/dev.sh verify':
+        # slots는 승인된 명령의 존재만 확인하며 실행하거나 로그를 만들지 않는다.
+        result = subprocess.run([PLUGIN / 'scripts/dev.sh', 'slots'], cwd=root,
+                                capture_output=True, text=True, timeout=10)
+        if result.returncode:
+            errors.append('invalid verify dev.conf')
+        else:
+            for key in ('BUILD_CMD', 'FORMAT_CMD', 'DEPS_CMD'):
+                values.setdefault(key, '(없음) — dev.conf에서 조회')
     for key, (kind, _) in KEYS.items():
         value = values.get(key, '').strip()
         if not value or re.fullmatch(r'\{[^{}]*\}', value):

@@ -74,12 +74,28 @@ def apply_files(files, safe, originals):
                 tmp.unlink(missing_ok=True)
 
 
+def inspect_project(root, scope):
+    # 설정 훅과 실측기의 기존 판정을 재사용한다. 실행 설정 원문은 출력하지 않는다.
+    env = dict(os.environ, HARNESS_PROJECT_DIR=str(root), PLUGIN_ROOT=str(PLUGIN), GIT_OPTIONAL_LOCKS='0')
+    def run(path, *args, payload=''):
+        return subprocess.check_output(['/bin/bash', str(PLUGIN / path), *args],
+                                       cwd=root, env=env, text=True, input=payload)
+
+    data = json.loads(run('hooks/load-project-settings.sh', '--all',
+                          payload='{"hook_event_name":"SessionStart"}'))
+    context = data.get('hookSpecificOutput', {}).get('additionalContext', '')
+    warning = data.get('systemMessage', '')
+    return dict(probe=run('scripts/setup-probe.sh', str(root), scope),
+                settings='' if warning else context.partition('\n')[2], settings_warning=warning)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', required=True)
     parser.add_argument('--target', choices=('codex',), default='codex')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--inspect', metavar='SCOPE', help='설정 요약과 현재 슬롯, 지정 범위의 실측을 함께 조회')
     mode.add_argument('--summary', action='store_true', help='미리보기에서 본문 대신 크기와 해시 표시')
     parser.add_argument('--role', action='append', choices=ROLES, help='선택한 역할만 갱신 (반복 가능)')
     parser.add_argument('--expect', help='검토한 미리보기의 plan_sha256')
@@ -92,6 +108,11 @@ def main():
     root = Path(args.project).resolve()
     if not root.is_dir():
         parser.error('프로젝트 디렉터리가 존재해야 합니다')
+    if args.inspect is not None:
+        target = (root / args.inspect).resolve()
+        if args.role or not target.is_relative_to(root) or not target.is_dir():
+            parser.error('--inspect는 프로젝트 안의 디렉터리만 지정하고 역할 선택과 분리합니다')
+        args.summary = True
     files, conflicts = [], []
     # dev.sh와 같은 순서로 선택하되 임시 실행 경로에는 설정을 쓰지 않는다.
     defaults = ['dev.conf', 'scripts/dev.conf']
@@ -216,6 +237,11 @@ def main():
     selection = sorted(set(args.role)) if args.role else [args.target, dev_conf, shadowed, existing]
     plan = json.dumps([str(root), selection, changes]).encode()
     metadata = {'plan_sha256': hashlib.sha256(plan).hexdigest()}
+    if args.inspect is not None and not conflicts:
+        for path in ('.harness/harness.conf', '.claude/harness.conf'):
+            if safe(path).exists():
+                break
+        metadata.update(inspect_project(root, str(target.relative_to(root))))
     if args.apply and args.expect != metadata['plan_sha256']:
         conflicts.append('계획이 달라졌습니다. 미리보기를 다시 확인하세요.')
     if args.apply and not conflicts:

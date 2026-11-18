@@ -5,7 +5,7 @@
 #   plugin/scripts/setup-probe.sh [저장소 경로] [작업 범위]     # 기본: 현재 저장소 · 범위 "."
 #   plugin/scripts/setup-probe.sh <저장소 경로> <작업 범위> --migration  # 복사본과 참조는 저장소 전체에서 조사
 #
-# 출력은 마크다운이다 — setup 2단계(제안)의 입력으로 그대로 붙인다. (sed 규칙은 각각 `t`로 끝나 앞 규칙의 결과를 뒤 규칙이 덮어쓰지 않는다.) 판단은 하지 않는다: 값이 있으면 값을, 없으면 "없음"을
+# 출력은 마크다운이다 — setup 2단계에서 차이와 근거를 추린다. (sed 규칙은 각각 `t`로 끝나 앞 규칙의 결과를 뒤 규칙이 덮어쓰지 않는다.) 판단은 하지 않는다: 값이 있으면 값을, 없으면 "없음"을
 # 근거 명령과 함께 적는다. 어느 스택에도 묶이지 않도록 흔한 흔적을 여러 개 나열한다 (다스택 예시).
 # 일반 실측은 Bash로 실행한다. 복사본 이전을 선택한 경우에만 Python 조사기를 호출한다.
 
@@ -20,10 +20,14 @@ if [ "${3:-}" = "--migration" ]; then
 fi
 cd "$root" || { echo "FAIL: 경로 없음 — $root" >&2; exit 2; }
 root="$(pwd)"
+export GIT_OPTIONAL_LOCKS=0
 target="$root/${scope#./}"; [ "$scope" = "." ] && target="$root"
 
 have() { [ -e "$1" ] && echo "있음 (\`$1\`)" || echo "없음"; }
-count_ext() { git ls-files -- "${scope}" 2>/dev/null | sed -n 's/.*\.\([A-Za-z0-9]*\)$/\1/p' | sort | uniq -c | sort -rn | head -6 | awk '{printf "%s %s · ", $2, $1}'; }
+tracked=$(git ls-files -- "$scope" 2>/dev/null)
+subjects=$(git log -200 --format=%s 2>/dev/null)
+branches=$(git branch -r 2>/dev/null)
+count_ext() { printf '%s\n' "$tracked" | sed -n 's/.*\.\([A-Za-z0-9]*\)$/\1/p' | sort | uniq -c | sort -rn | head -6 | awk '{printf "%s %s · ", $2, $1}'; }
 
 echo "# setup 실측표 — $(basename "$root") (범위 \`$scope\`)"
 echo
@@ -47,7 +51,7 @@ done
 echo "| 포맷·린트 설정 | ${found:-없음} | 파일 존재 |"
 ci=$(ls "$root"/.github/workflows/*.yml "$root"/.github/workflows/*.yaml "$root"/.gitlab-ci.yml 2>/dev/null | head -5 | sed "s|$root/||" | tr '\n' ' ')
 echo "| CI 워크플로 | ${ci:-없음} | 파일 존재 — 테스트·빌드·포맷 **실제 명령**은 이 파일에서 읽는다 |"
-tests=$(git ls-files -- "${scope}" 2>/dev/null | grep -ciE '(test|spec)s?[./_-]' )
+tests=$(printf '%s\n' "$tracked" | grep -ciE '(test|spec)s?[./_-]' )
 echo "| 테스트 파일 수 | ${tests:-0} | 경로에 test/spec 포함 |"
 echo
 echo "## shape"
@@ -60,14 +64,14 @@ for d in docs doc documentation; do if [ -d "$target/$d" ]; then rel="${target#$
 [ -z "$docs" ] && for d in docs doc; do [ -d "$root/$d" ] && docs="$docs \`$d/\` (저장소 루트)"; done
 echo "| 문서 루트 후보 | ${docs:-없음} | 디렉터리 존재 |"
 echo "| \`.github/\`에 파일 둘 수 있나 | $(have .github/CONTRIBUTING.md) · 이슈 템플릿 $(have .github/ISSUE_TEMPLATE) | 파일 존재 — 소유권은 사람이 확인 |"
-subs=$(find "$root" -maxdepth 2 \( -name 'build.gradle*' -o -name package.json -o -name pom.xml -o -name go.mod -o -name pyproject.toml \) 2>/dev/null | grep -v node_modules | sed "s|$root/||" | xargs -n1 dirname 2>/dev/null | sort -u | grep -v '^\.$' | tr '\n' ' ')
+subs=$(find "$root" -maxdepth 2 \( -name 'build.gradle*' -o -name package.json -o -name pom.xml -o -name go.mod -o -name pyproject.toml \) 2>/dev/null | grep -v node_modules | sed "s|$root/||" | sed -n 's|/[^/]*$||p' | sort -u | grep -v '^\.$' | tr '\n' ' ')
 echo "| 하위 패키지(모노레포 신호) | ${subs:-없음} | 깊이 2 안의 빌드 파일 |"
 echo
 echo "### 커밋 형식 실측 (최근 200개, Merge 제외)"
 echo
 echo "| 패턴 | 건수 |"
 echo "|------|------|"
-git log -200 --format=%s 2>/dev/null | grep -v '^Merge' | LC_ALL=C sed -E \
+printf '%s\n' "$subjects" | grep -v '^Merge' | LC_ALL=C sed -E \
 	-e 's/^:[a-z_]+: ?[a-z]+ ?: .*/:emoji: type : {설명}/' -e t \
 	-e 's/^\[([A-Za-z]+)\] #[0-9]+ .*/[Type] #n {설명}/' -e t \
 	-e 's/^\[([A-Za-z]+)\] .*/[Type] {설명}/' -e t \
@@ -79,7 +83,7 @@ echo "### 브랜치 이름 실측 (원격)"
 echo
 echo "| 패턴 | 건수 |"
 echo "|------|------|"
-git branch -r 2>/dev/null | sed 's|.*origin/||' | grep -v '^HEAD\|^main$\|^master$\|^develop$' | LC_ALL=C sed -E \
+printf '%s\n' "$branches" | sed 's|.*origin/||' | grep -v '^HEAD\|^main$\|^master$\|^develop$' | LC_ALL=C sed -E \
 	-e 's|^([a-z]+)/[0-9]+-.*|{type}/{issue}-{desc}|' -e t \
 	-e 's|^([a-z]+)/[A-Za-z]+-[0-9]+-.*|{type}/{key}-{n}-{desc}|' -e t \
 	-e 's|^([a-z]+)/.*|{type}/{desc}|' -e t \
@@ -93,8 +97,8 @@ ref="${base:-HEAD}"
 fp_total=$(git log --first-parent -200 --format=%h "$ref" -- 2>/dev/null | wc -l | tr -d ' ')
 fp_merges=$(git log --first-parent --merges -200 --format=%h "$ref" -- 2>/dev/null | wc -l | tr -d ' ')
 pr_suffix=$(git log --first-parent --no-merges -200 --format=%s "$ref" -- 2>/dev/null | grep -cE '\(#[0-9]+\)$')
-key_branches=$(git branch -r 2>/dev/null | grep -cE '/[A-Za-z]+-[0-9]+-')
-hash_subjects=$(git log -200 --format=%s 2>/dev/null | grep -cE '#[0-9]+')
+key_branches=$(printf '%s\n' "$branches" | grep -cE '/[A-Za-z]+-[0-9]+-')
+hash_subjects=$(printf '%s\n' "$subjects" | grep -cE '#[0-9]+')
 echo "| 항목 | 값 | 근거 |"
 echo "|------|-----|------|"
 echo "| 기본 브랜치 후보 | \`${base:-알 수 없음}\` | \`origin/HEAD\` 또는 현재 브랜치 |"
@@ -129,12 +133,33 @@ echo "## 슬롯 후보 (문서 위치)"
 echo
 echo "| 슬롯 | 후보 | 근거 |"
 echo "|------|------|------|"
-for pair in "스펙 저장소:specs" "결정 기록:decisions adr ADR" "감사 로그:audits" "제품 범위:product prd PRD" "용어집:glossary GLOSSARY" "아키텍처 개요:architecture ARCHITECTURE" "API 문서:api"; do
-	name="${pair%%:*}"; hits=""
-	for kw in ${pair#*:}; do
-		for p in $(find "$root" -maxdepth 4 -iname "*$kw*" -not -path '*/node_modules/*' -not -path '*/.git/*' -not -path '*/examples/*' 2>/dev/null | head -2); do case "$hits" in *"\`${p#$root/}\`"*) ;; *) hits="$hits \`${p#$root/}\`" ;; esac; done
-	done
-	echo "| \`{{$name}}\` | ${hits:-없음} | 이름 검색 (\`$(echo ${pair#*:} | tr ' ' '|')\`) |"
-done
+# 문서 이름을 깊이 4까지 한 번만 수집한다. 공백이 있는 경로도 한 줄로 유지한다.
+find . -maxdepth 4 \( -name node_modules -o -name .git -o -name examples \) -prune -o -print 2>/dev/null |
+awk -F/ '
+BEGIN {
+    n=split("스펙 저장소,결정 기록,감사 로그,제품 범위,용어집,아키텍처 개요,API 문서", labels, ",")
+    split("specs decisions|adr audits product|prd glossary architecture api", patterns, " ")
+    for (i=1; i<=n; i++) {
+        size[i]=split(patterns[i], words, /[|]/)
+        for (j=1; j<=size[i]; j++) keyword[i,j]=words[j]
+    }
+}
+{
+    name=tolower($NF)
+    sub(/^\.\//, "")
+    for (i=1; i<=n; i++) {
+        for (j=1; j<=size[i]; j++) {
+            if (index(name,keyword[i,j]) && count[i,j]++ < 2) {
+                hits[i]=hits[i] " `" $0 "`"
+                break
+            }
+        }
+    }
+}
+END {
+    for (i=1; i<=n; i++) {
+        printf "| `{{%s}}` | %s | 이름 검색 (`%s`) |\n", labels[i], (hits[i] ? hits[i] : "없음"), patterns[i]
+    }
+}'
 echo
-echo "다음: 이 표를 근거로 축 4개·슬롯 22개·플래그 8개를 **제안**하고 사용자 승인을 받는다 (\`setup\` 2단계). 실측으로 정해지지 않는 것(운영 데이터 보존 계획·외부 클라이언트 계획·\`.github/\` 소유권)은 질문으로 낸다."
+echo "다음: 실측 결과와 기존 설정을 대조하고 변경안과 미확정 사항을 제안한다. 적용 전에 사용자 승인을 받는다."

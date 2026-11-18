@@ -101,6 +101,53 @@ def case(title, body):
             print('  FAIL  ' + title + ' — ' + str(error))
 
 
+def inspect_project(f):
+    f.env.pop('DEV_CONF', None)
+    f.write('billing api/build.gradle.kts', '')
+    f.write('billing api/docs/API specs.md', '')
+    f.write('dev.conf', 'TEST_CMD=touch ran\nTEST_REPORT=last-line\nLOG_DIR=.dev\n')
+    args = ['--inspect', 'billing api']
+    empty = f.run(extra=args)
+    require(empty['settings_warning'] and not empty['settings'], '초기화 전 설정 오인')
+    config = (REPO / 'scripts/hook-fixtures/conf/full.conf').read_text()
+    f.write('.claude/harness.conf', config)
+    before = snapshot(f.root)
+    view = f.run(extra=args)
+    plan = f.run(summary=True)
+    require(all(view[key] == value for key, value in plan.items()), '미리보기와 계획 불일치')
+    require('billing api/build.gradle.kts' in view['probe'] and 'billing api/docs/API specs.md' in view['probe'],
+            '범위·공백 경로 누락')
+    require('docs-root-xyz' in view['settings'] and 'touch ran' not in str(view), '슬롯 누락 또는 실행 설정 노출')
+    require(snapshot(f.root) == before, '실측 중 파일 변경')
+    f.write('.harness/harness.conf', config.replace('docs-root-xyz', 'preferred'))
+    require('preferred' in f.run(extra=args)['settings'], '현재 설정 우선순위')
+    f.run(extra=['--inspect', '..'], expected=2, parse=False)
+    f.run(extra=args + ['--role', 'researcher'], expected=2, parse=False)
+    f.run(extra=args, apply=True, expected=2, parse=False)
+
+case('한 번의 읽기 전용 조사로 실측·슬롯·동일한 설정 계획을 제공한다', inspect_project)
+
+
+def inspect_integrated(f):
+    f.env.pop('DEV_CONF', None)
+    data = (REPO / 'scripts/hook-fixtures/conf/full.conf').read_text()
+    config = ''.join(line for line in data.splitlines(True)
+                     if not line.startswith(('BUILD_CMD=', 'FORMAT_CMD=', 'DEPS_CMD=')))
+    f.write('.harness/harness.conf', config.replace('make verify-all', 'scripts/dev.sh verify'))
+    f.write('dev.conf', 'VERIFY_CMD=@test\nTEST_CMD=touch ran\nTEST_REPORT=last-line\n'
+                        'BUILD_CMD=touch built\nLOG_DIR=.dev\n')
+    before = snapshot(f.root)
+    result = f.run(extra=['--inspect', '.'])
+    require('dev.sh' in result['settings'] and ' build' in result['settings']
+            and 'touch' not in result['settings'], '통합 명령 표시 오류')
+    require(snapshot(f.root) == before and not (f.root / '.dev').exists(), '설정 명령 실행')
+    f.write('.codex/agents/researcher.toml', 'name="mine"')
+    blocked = f.run(extra=['--inspect', '.'], expected=1)
+    require(blocked['conflicts'] and not blocked['applied'], '기존 사용자 충돌 무시')
+
+case('통합 명령은 실행 없이 확인하고 사용자 파일 충돌을 유지한다', inspect_integrated)
+
+
 def summary_preview(f):
     for rc in (0, 1):
         if rc:

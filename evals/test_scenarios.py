@@ -113,6 +113,47 @@ class Scenarios(unittest.TestCase):
                 ]:
                     self.call(guard, dict(cwd=str(self.root), tool_name=tool, tool_input={"command": text}), rc)
 
+    def test_spec_scope(self):
+        base = 'docs-root-xyz/specs/'
+        def change(path, content):
+            return dict(tool_name='Write', tool_input=dict(file_path=base + path, content=content))
+
+        pairs = [
+            ('append.md', '## A\nStatus: Approved', '## A\nStatus: Approved\n## B\nStatus: Draft', 0),
+            ('limits.yml', 'status: approved\nscope:\n  - read',
+             'status: approved\nscope:\n  - read\n  - write', 3),
+            ('group.yml', 'reader:\n  status: approved', 'writer:\n  status: approved', 3),
+            ('target.md', '| ID | Scope | Status |\n|---|---|---|\n| 1 | read | approved |',
+             '| ID | Scope | Status |\n|---|---|---|\n| 1 | write | approved |', 3),
+            ('quoted.yaml', 'status: "Approved #1"', 'status: "Approved #2"', 3),
+            ('legacy.md', '> 상태: Approved', '> 상태: Implemented', 0),
+            ('history.md', '> Status: Draft\n## History\n> Status: Approved',
+             '> Status: Approved\n## History\n> Status: Approved', 3),
+            ('move.md', '## A\n> 상태: 승인\n## B\n> 상태: 초안',
+             '## A\n> 상태: 초안\n## B\n> 상태: 승인', 3),
+            ('partial.md', 'Status: Approved (A)', 'Status: Approved (A, B)', 3),
+            ('scope.yml', 'status: approved\nscope: [read]', 'status: approved\nscope: [read, write]', 3),
+            ('pick.yaml', 'status: draft\nnotes: "[미정]"', 'status: draft\nnotes: ok', 3),
+            ('conflict.md', '> 상태: 승인\nStatus: Draft', '> 상태: 승인', 3),
+            ('body.md', '> 상태: Approved\n기존 문장', '> 상태: Approved\n문장 교정', 0),
+            ('history-only.md', '## History\n> Status: Approved', '## History\n> Status: Approved\n기록', 0),
+            ('rename.md', '| 항목 | 상태 |\n|---|---|\n| A | 승인 |',
+             '| 항목 | 상태 |\n|---|---|\n| B | 승인 |', 3),
+        ]
+        for path, old, new, rc in pairs:
+            with self.subTest(path=path):
+                source = self.write(base + path, old)
+                self.approval(change(path, new), rc)
+                self.assertEqual(source.read_text(), old)
+        reason = self.approval([change('one/api.md', 'Status: Draft'),
+                                change('two/api.md', 'Status: Approved'),
+                                change('three/api.md', '> 상태: 승인')], 3)
+        self.assertNotIn('1번', reason)
+        self.assertIn('2번', reason)
+        self.assertIn('two/api.md', reason)
+        self.assertIn('three/api.md', reason)
+        self.assertFalse((self.root / base / 'two/api.md').exists())
+
     def test_4_no_tests(self):
         dev = PLUGIN / "scripts/dev.sh"
         template = (PLUGIN / "skills/setup/references/dev.conf").read_text()

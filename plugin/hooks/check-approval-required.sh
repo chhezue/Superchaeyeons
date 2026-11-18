@@ -7,7 +7,7 @@
 #   삭제(ASK_DELETE) — rm · git rm 대상, mv가 덮어쓰는 대상이 git이 추적하는 파일이면(폴더는 그 아래 추적 파일이 있으면)
 #   의존성(ASK_DEPS) — DEPS_FILES glob에 맞는 파일 쓰기 · DEPS_ADD_CMD 접두사(| 구분)로 시작하는 명령 세그먼트
 #   민감한 경로(ASK_SENSITIVE) — ASK_PATHS glob에 맞는 파일 쓰기
-#   스펙 승인·[미정] 확정(ASK_SPEC) — SPEC_DIR·DECISIONS_DIR 아래 .md의 상태 줄이 Approved로 바뀌거나 [미정] 개수가 주는 편집
+#   스펙 승인·[미정] 확정(ASK_SPEC) — 명세·결정 경로의 상태 전환과 승인 범위 변경, [미정] 감소
 #   설정 파일 — 채워진(빈칸 없는) .harness/harness.conf를 고치면 항상 확인(이유에 바뀌는 키와 값). 없거나 빈칸이 남았으면(init 중) 생략한다
 # 확인이 필요 없는 사례도 scripts/hook-cases.txt에서 검사한다.
 # 설정이 없으면 엄격한 기본값(범주 전부 켬 · 목록 비움), 설정이 깨졌거나 입력을 해석하지 못하면(python3 없음 포함) 판정 불가로 ask.
@@ -97,6 +97,119 @@ def plugin_cmd(cmd):
         return os.path.join(ROOT, cmd)
     return cmd
 
+# 상태를 승인 증거로 사용하지 않는다. 바뀐 필드 중 사람이 확인할 대상을 찾는다.
+STATUS = {"상태", "status", "승인 상태", "approval status", "approval_status"}
+SCOPE = {"범위", "승인 범위", "scope", "approved_scope", "approval_scope", "id"}
+DRAFT = {"draft", "초안", "pending", "승인 대기", "검토 중", "in review", "rejected", "반려"}
+
+def label(value):
+    return value.strip().strip("*_\x60\x22\x27").strip().casefold()
+
+def spec_fields(text, yaml_file):
+    # [1단계: 예시 제외] 문서의 코드 블록과 주석, YAML 본문 문자열을 상태로 읽지 않는다.
+    states, scopes = {}, []
+    section = fence = ""
+    comment = False
+    scalar = column = None
+    scalar_key = ""
+    parents = []
+    targets = []
+    lines = (text or "").lstrip("\ufeff").splitlines()
+    header = not yaml_file and lines and lines[0].strip() == "---"
+    for index, raw in enumerate(lines):
+        line = raw.strip()
+        if header and index and line in ("---", "..."):
+            header = False
+            scalar = None
+            section = ""
+            continue
+        if yaml_file or header:
+            indent = len(raw) - len(raw.lstrip())
+            if scalar is not None and (not line or indent > scalar):
+                if scalar_key in SCOPE or scalar_key in STATUS:
+                    scopes.append(line)
+                continue
+            scalar = None
+            if not line or line.startswith("#"):
+                continue
+            while parents and parents[-1][0] >= indent:
+                parents.pop()
+            section = tuple(key for _, key in parents)
+            if any(key in SCOPE for key in section):
+                scopes.append(line)
+            line = re.sub(r"^-\s+", "", line)
+            key, sep, value = line.partition(":")
+            if not sep:
+                continue
+            if not value.strip().startswith(("\x22", "\x27")):
+                value = re.sub(r"\s+#.*$", "", value)
+            if not value.strip():
+                parents.append((indent, label(key)))
+            if re.fullmatch(r"[>|][+\d-]*", value.strip()):
+                scalar, scalar_key = indent, label(key)
+        else:
+            if fence:
+                if line.startswith(fence) and not line.strip(fence[0]):
+                    fence = ""
+                continue
+            if comment:
+                if "-->" not in line:
+                    continue
+                line = line.partition("-->")[2].strip()
+                comment = False
+            line = re.sub(r"<!--.*?-->", "", line).strip()
+            if "<!--" in line:
+                line, comment = line.partition("<!--")[0].strip(), True
+            marker = re.match(r"^(?:\x60{3,}|~{3,})", line)
+            if marker:
+                fence = marker[0]
+                continue
+            if line.startswith("#"):
+                section = line
+            # [2단계: 팀 양식] 두 칸짜리 속성 표와 항목별 상태 열을 구분한다.
+            if "|" in line:
+                cells = [label(c) for c in line.strip("|").split("|")]
+                if len(cells) >= 2:
+                    if all(re.fullmatch(r":?-+:?", c) for c in cells):
+                        continue
+                    following = lines[index + 1] if index + 1 < len(lines) else ""
+                    if "|" in following and re.match(r"^\s*\|?\s*:?-+", following):
+                        column = next((i for i, c in enumerate(cells) if c in STATUS), None)
+                        targets = [i for i, c in enumerate(cells) if c in SCOPE]
+                        continue
+                    if column is not None:
+                        if column < len(cells):
+                            target = tuple(cells[i] for i in targets if i < len(cells)) or cells[0 if column else 1]
+                            states.setdefault((section, target), []).append(cells[column])
+                        continue
+                    if cells[0] in STATUS | SCOPE:
+                        line = cells[0] + ":" + cells[1]
+            else:
+                column = None
+            line = re.sub(r"^(?:>\s*)?(?:[-*+]\s+)?", "", line)
+            key, sep, value = line.partition(":")
+            if not sep:
+                continue
+        if label(key) in STATUS:
+            states.setdefault(section, []).append(label(value))
+        elif label(key) in SCOPE:
+            scopes.append(value.strip())
+    return states, scopes
+
+
+def needs_review(old, new, yaml_file):
+    # [3단계: 승인 범위 대조] 과거의 승인 한 건으로 다른 항목의 전환을 가리지 않는다.
+    before, old_scope = spec_fields(old, yaml_file)
+    after, new_scope = spec_fields(new, yaml_file)
+    for target, values in after.items():
+        if before.get(target) == values and old_scope == new_scope:
+            continue
+        # 다른 절의 초안은 독립적이다. 불명확한 상태가 있으면 승인으로 추정하지 않는다.
+        for value in values:
+            if value not in DRAFT and not re.match(r"^(?:implemented|구현 완료)(?:\s|$)", value):
+                return True
+    return False
+
 # ---- 파일 쓰기 도구 ----
 if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
     raw = ti.get("file_path") or ti.get("notebook_path") or ""
@@ -135,23 +248,16 @@ if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         reasons.append(f"의존성 — `{r}` 수정")
     if ASK["ASK_SENSITIVE"] and value("ASK_PATHS") and glob_match(r, value("ASK_PATHS")):
         reasons.append(f"민감한 경로 — `{r}` 쓰기")
-    if ASK["ASK_SPEC"] and r.lower().endswith(".md"):
+    if ASK["ASK_SPEC"] and r.lower().endswith((".md", ".markdown", ".yaml", ".yml")):
         dirs = [rel(d) for d in (value("SPEC_DIR"), value("DECISIONS_DIR")) if d]
         if any(d and (d == "." or r.startswith(d + "/")) for d in dirs):
             new = new_content() or ""
-            def approved(text):
-                text = (text or "").lstrip("\ufeff")
-                values = re.findall(r"^>[ \t]*(?:상태|status)[ \t]*:[ \t]*(.*)$", text, re.I | re.M)
-                header = re.match(r"\A---[ \t]*\n(.*?)^---[ \t]*$", text, re.M | re.S)
-                if header:
-                    values += re.findall(r"^(?:상태|status)[ \t]*:[ \t]*(.*)$", header[1], re.M | re.I)
-                return any(re.match(r"[\x22\x27]?(?:approved\b|승인(?:됨|완료)?(?:[\x22\x27]|\s*(?:$|[·#(])))", v.strip(), re.I) for v in values)
             count = lambda t: (t or "").count("[미정]")
             name = os.path.basename(r)
-            if approved(new) and not approved(old):
-                reasons.append(f"스펙 승인 — `{name}` · [미정] {count(new)}개")
+            if needs_review(old, new, r.lower().endswith((".yml", ".yaml"))):
+                reasons.append(f"스펙 승인 — `{name}` · [미정] {count(new)}개 · 경로 {r} (범위 확인)")
             elif old is not None and count(new) < count(old):
-                reasons.append(f"[미정] 확정 — `{name}` · [미정] {count(old)}→{count(new)}개")
+                reasons.append(f"[미정] 확정 — `{name}` · [미정] {count(old)}→{count(new)}개 · 경로 {r}")
     if reasons:
         out("ask", " / ".join(reasons))
     sys.exit(0)

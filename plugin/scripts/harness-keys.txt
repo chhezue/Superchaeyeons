@@ -41,7 +41,7 @@ ASK_COMMIT	hook	승인 확인 — 커밋·원격 반영	1이면 git commit·push
 ASK_DELETE	hook	승인 확인 — 삭제	1이면 추적 중인 파일 삭제에 승인 확인
 ASK_DEPS	hook	승인 확인 — 의존성 추가	1이면 DEPS_FILES 수정·DEPS_ADD_CMD 실행에 승인 확인
 ASK_SENSITIVE	hook	승인 확인 — 민감한 경로	1이면 ASK_PATHS 쓰기에 승인 확인
-ASK_SPEC	hook	승인 확인 — 스펙 승인·[미정] 확정	1이면 스펙·결정 기록의 Approved 전환·[미정] 감소에 승인 확인
+ASK_SPEC	hook	승인 확인 — 스펙 승인·[미정] 확정	1이면 스펙·결정 기록의 승인 상태·대상 변경·[미정] 감소에 승인 확인
 BLOCK_FORCE_PUSH	hook	막기 — 원격 이력 덮어쓰기	1이면 force push를 훅이 막는다(0이면 permissions.deny에 맡긴다)
 BLOCK_BULK_DELETE	hook	막기 — 파일 대량 삭제	1이면 rm -rf·find -delete를 훅이 막는다(0이어도 루트·홈 삭제는 막는다)
 BLOCK_GIT_DISCARD	hook	막기 — git 이력·작업 트리 버리기	1이면 reset --hard·clean -f·branch -D를 막는다

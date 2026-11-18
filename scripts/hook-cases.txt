@@ -710,3 +710,27 @@ check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name": "Write", "
 check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "> 상태: 승인"}}
 check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "> Status: Draft"}}
 check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "본문 Approved"}}
+
+# 상태 필드와 예시를 구분하고 명세와 결정 경로에만 적용한다.
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/a.yaml","content":"status: Approved"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/sub/b.YML","content":"'상태': '승인됨' # 검토"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/c.md","content":"- **Status:** Approved"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/d.md","content":"| 상태 | 승인 완료 |"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/e.md","content":"| Item | Status |\n| --- | --- |\n| export | Approved |"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/f.md","content":"**상태**: 부분 승인"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/g.md","content":"Status: Partially approved"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/h.md","content":"---\nstatus: Draft\nstatus: Approved\n---"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/i.yaml","content":"status: *review"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/j.md","content":"상태: 검토 결과 불명"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/k.md","content":"```md\n> 상태: Approved\n```"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/l.md","content":"~~~\n> Status: Approved\n~~~"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/m.yaml","content":"description: |\n  status: approved\nstatus: Draft"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/n.md","content":"기존 문서에는 Status: Approved가 있었다."}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/o.md","content":"> 상태: 승인 대기"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/p.yaml","content":"status: draft"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/q.md","content":"| 필드 | 기본값 |\n| --- | --- |\n| text | Approved |"}}
+check-codex-approval.py	-;SPEC_DIR=design;ASK_SPEC=0	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/r.yml","content":"status: approved"}}
+check-codex-approval.py	-;SPEC_DIR=design/elsewhere	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/s.yml","content":"status: approved"}}
+check-codex-approval.py	-;DECISIONS_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/u.yml","content":"status: approved"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/v.md","content":"---\nstatus: Draft\n---\n> 상태: 승인"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/w.md","content":"<!--\n> 상태: Approved\n-->"}}

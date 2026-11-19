@@ -508,6 +508,36 @@ def patch_once(f):
 case('한 패치의 전체 포맷은 첫 매칭 파일에서 한 번만 실행한다', patch_once)
 
 
+def prior_read(f):
+    path = REPO / 'plugin/guidelines/documentation.md'
+    for sid, output in [('full', path.read_text()), ('partial', path.read_text()[:60])]:
+        f.call('post', {'tool_name': 'Bash', 'tool_input': {'command': 'cat ' + shlex.quote(str(path))},
+                        'tool_response': {'exit_code': 0, 'output': output}}, sid)
+        require((DOC_HEADING in strings(f.edit('docs/note.md', sid))) == (sid == 'partial'), sid)
+
+case('지침 전문 확인 후 같은 세션의 중복 주입만 생략한다', prior_read)
+
+
+def grouped_read(f):
+    guides = REPO / 'plugin/guidelines'
+    docs = guides / 'documentation.md'
+    code = guides / 'code-comments.md'
+    cmd = 'cat -- ' + shlex.join([str(docs), str(code)])
+    output = docs.read_text() + code.read_text()
+    for sid, command, body, rc in [
+            ('complete', cmd, output, 0), ('truncated', cmd, output[200:], 0),
+            ('error', cmd, output, 1), ('unrelated', 'cat ' + str(code), output, 0)]:
+        f.call('post', {'tool_name': 'Bash', 'tool_input': {'command': command},
+                        'tool_response': {'exit_code': rc, 'output': body}}, sid)
+        require((DOC_HEADING in strings(f.edit('docs/note.md', sid))) == (sid != 'complete'), sid)
+    require(DOC_HEADING in strings(f.edit('docs/note.md', 'other')), '다른 세션에 읽음 전파')
+    heading = next(line for line in code.read_text().splitlines() if line.startswith('# '))
+    require(heading not in strings(f.edit('app.py', 'complete')), '두 번째 지침 중복')
+    require(heading in strings(f.edit('app.py', 'error')), '실패한 조회를 읽음 처리')
+
+case('여러 파일 조회는 실제 출력에 있는 지침 전문만 재사용한다', grouped_read)
+
+
 def legacy_stamp(f):
     cfg = f.root / 'dev.conf'
     cfg.write_text('TEST_CMD=old')

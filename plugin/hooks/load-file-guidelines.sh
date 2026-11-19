@@ -39,13 +39,25 @@ matches() { # matches <상대 경로> <glob>
 }
 
 IFS= read -r -d '' input
-path="$(field file_path)"; [ -n "$path" ] || path="$(field notebook_path)"
-[ -n "$path" ] || exit 0
-case "$path" in "$proj"/*) rel="${path#"$proj"/}" ;; *) exit 0 ;; esac
 session="$(field session_id)"; agent="$(field agent_id)"
 gen=0
 [ -n "$session" ] && [ -f "$STATE_DIR.$session.gen" ] && IFS= read -r gen <"$STATE_DIR.$session.gen"
 mark="$STATE_DIR.${session:-none}.g${gen:-0}.${agent:-main}"
+
+if [ "${1:-}" = --read ]; then
+	[ -n "$session" ] || exit 0
+	shift
+	for guide in "$@"; do
+		[[ $guide == "$root"/guidelines/*.md ]] || continue
+		name="${guide##*/}"
+		: >"$mark.${name%.md}" 2>/dev/null
+	done
+	exit 0
+fi
+
+path="$(field file_path)"; [ -n "$path" ] || path="$(field notebook_path)"
+[ -n "$path" ] || exit 0
+case "$path" in "$proj"/*) rel="${path#"$proj"/}" ;; *) exit 0 ;; esac
 
 shopt -s nullglob
 rules=("$root"/guidelines/*.md)
@@ -54,6 +66,8 @@ rules=("$root"/guidelines/*.md)
 out=""
 nl=$'\n'
 for f in "${rules[@]}"; do
+	name="${f##*/}"; name="${name%.md}"
+	[ -n "$session" ] && [ -f "$mark.$name" ] && [ ! "$f" -nt "$mark.$name" ] && continue
 	body=""; IFS= read -r -d '' body <"$f"
 	[ -n "$body" ] || warn "규칙 파일을 읽지 못했다 (${f##*/})"
 	[[ $body == "---$nl"* ]] || continue
@@ -61,8 +75,6 @@ for f in "${rules[@]}"; do
 	fm="${rest%%"$nl---$nl"*}"
 	[[ $fm == *"paths:"* ]] || continue
 	text="${rest#*"$nl---$nl"}"
-	name="${f##*/}"; name="${name%.md}"
-	[ -n "$session" ] && [ -f "$mark.$name" ] && continue
 	hit=0
 	if [ "$name" = documentation ]; then
 		case "$rel" in

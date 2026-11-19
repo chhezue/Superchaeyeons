@@ -13,6 +13,8 @@ only="${1:-}"
 
 tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/hook-test.XXXXXX")"
 trap 'rm -r -- "$tmpdir"' EXIT
+# 같은 세션 ID를 쓰는 케이스도 다른 검사 실행의 주입 기록을 읽지 않게 한다.
+export TMPDIR="$tmpdir"
 
 # Codex 패치가 저장소 밖을 가리키는 링크를 통과시키지 않는지 보는 임시 작업 폴더.
 mkdir -p "$tmpdir/codex-root"

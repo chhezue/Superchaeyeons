@@ -209,6 +209,25 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             pending = state['pending'].get(tool_id) if isinstance(tool_id, str) else None
             response = data.get('tool_response')
             text = response if isinstance(response, str) else response.get('output', '') if isinstance(response, dict) else ''
+            # 묶음 조회에서도 실제 출력에 전문이 있는 지침만 같은 세션에 표시한다.
+            if (command.startswith('cat ') and 'guidelines/' in command and isinstance(text, str)
+                    and (status == 0 or isinstance(response, str))):
+                try:
+                    paths = shlex.split(command)[1:]
+                    seen = []
+                    for arg in dict.fromkeys(paths):
+                        if 'guidelines/' not in arg:
+                            continue
+                        guide = (cwd / arg).resolve()
+                        if guide.parent != plugin / 'guidelines' or guide.suffix != '.md' or not guide.is_file():
+                            continue
+                        body = guide.read_text().rstrip('\n')
+                        if body and body in text:
+                            seen.append(str(guide))
+                    if seen:
+                        common('load-file-guidelines.sh', normalized, '--read', *seen)
+                except (OSError, ValueError, RuntimeError):
+                    pass
             started = pending if type(pending) is int else None
             if isinstance(pending, dict) and command in (pending.get('command'), pending.get('wrapped')):
                 started = pending['generation']

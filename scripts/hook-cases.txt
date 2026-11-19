@@ -367,6 +367,8 @@ load-policies.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-on
 # 실패 — rules/ 폴더 통째로 없음(견본 폴더에 agents/만 있음)
 load-policies.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 
+# 파일을 함께 읽은 경우도 지침 전문을 본 세션에만 재주입을 생략한다. 전문 일치·잘림은 test-codex-context.sh에서 대조한다.
+load-file-guidelines.sh	-;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~가이드 — 테스트 원칙	{"session_id":"grouped-other","tool_name":"Edit","tool_input":{"file_path":"$REPO/test/other.py"}}
 # ---- load-file-guidelines.sh (harness-plugin-delivery 스펙 "경로 조건부 규칙" — PostToolUse로 paths: 규칙 넣기) ----
 # 다룬 파일의 프로젝트 기준 경로를 plugin/guidelines/*.md 머리의 paths: glob과 맞춰, 맞는 규칙 본문을 additionalContext로 넣는다(머리 줄 제외).
 # 규칙마다 세션(서브에이전트는 agent_id별)에 한 번만 넣는다 — 사용자 결정 2026-11-05. 기록은 STATE_DIR. 요약·/clear 뒤에는

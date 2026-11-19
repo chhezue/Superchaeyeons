@@ -19,7 +19,7 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
 │   ├── testing.md                    테스트 파일을 다룰 때(paths:) — 테스트 원칙 S1~S8
 │   └── documentation.md              마크다운 편집 전 직접 확인, 패치 후 안내(paths:) — 문서 유형·구조·문장
 ├── skills/
-│   ├── setup/                        설치 — 실측 → 슬롯·플래그 제안 → 채움 (사용자 호출)
+│   ├── setup/                        설치와 재설정 — 실측값 승인 후 적용 또는 선택한 역할만 갱신
 │   ├── clarify/                      승인 앞 — 구현 결과가 달라지는 요구사항 질문
 │   ├── propose/                      기능 — 스펙 → 승인. 범위를 다른 이슈로 미룰 때도
 │   ├── test-first/                   구현 — 승인된 테스트 먼저 지점 · 버그 재현 테스트
@@ -67,7 +67,7 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
 
 ## 프로젝트 설정과 검사
 
-프로젝트별 설정은 `.harness/harness.conf`, 실행 명령은 `scripts/dev.conf`에 둔다. `.agents/skills/local-track-issues/SKILL.md`는 이 저장소의 이슈 연결 방법이다. `.agents/plugins/marketplace.json`이 Codex에 플러그인 위치를 알린다.
+프로젝트별 설정은 `.harness/harness.conf`, 이 저장소의 실행 명령은 루트 `dev.conf`에 둔다. 루트 파일이 없는 프로젝트에서는 `scripts/dev.conf`를 사용한다. `.agents/skills/local-track-issues/SKILL.md`는 이 저장소의 이슈 연결 방법이다. `.agents/plugins/marketplace.json`이 Codex에 플러그인 위치를 알린다.
 
 중단 조건과 승인 조건을 먼저 확인한다. 기계적으로 판별할 금지는 훅에, 작업 순서는 규칙에, 필요한 때만 쓰는 절차는 스킬에 둔다. 변경한 훅은 `scripts/hook-cases.txt`에서 먼저 재현한다. 차단 훅이 판정할 수 없으면 실행하지 않는다.
 

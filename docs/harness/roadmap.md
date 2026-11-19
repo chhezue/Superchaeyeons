@@ -150,6 +150,17 @@ python3 -B evals/public_scenarios.py "$work/data" "$work/results" "$work/report.
 diff -u evals/scenario_calibration.json "$work/report.json"
 ```
 
+### 최종 공개 입력 검사
+
+2026년 12월 24일에 기존 고정본과 공식 대조군 결과를 재사용했다. 개발용 768건의 집계는 이전과 일치했다. 최종용 252건은 별도 옵션으로만 열며 결과를 새 파일에 저장한다. 이미 결과를 확인한 분할이므로 다음 개선의 독립 표본으로 재사용할 수 없다.
+
+```sh
+python3 -B evals/public_scenarios.py "$work/data" "$work/results" "$work/holdout.json" --holdout
+diff -u docs/reports/2026-12-24-holdout.json "$work/holdout.json"
+```
+
+[최종 집계](../reports/2026-12-24-holdout.json)에서 파생 오타 106건은 허용됐고 명세 승인 전환 30건은 확인을 요구했다. 같은 30개 프로젝트에서 기존 파일을 보존하고 재설정 변경이 없음을 확인했다. 버그 과제 116건 중 회귀 목록이 있는 114건에서 불완전한 결과 912개를 거부했다. 나머지 2건은 목록 부재를 감지했으며 회귀 확인 범위에서 제외했다. 공개 구현을 모델이 수정하거나 원본 테스트를 실행한 결과로 해석하지 않는다.
+
 ### 구조 감사 후 남은 일
 
 [기존 감사](../audits/harness/001-responsibility-workflow.md)에서 제기한 테스트 미실행 오판과 설정 경로 불일치는 재현 검사로 보호한다. 사용자 승인과 실행 허용의 구분, 문서 작성 시점, 버그 재현 예외, 분류와 역할 중복은 규칙에 반영했다. 이후 설치본을 갱신하고 신뢰 처리를 거쳐 새 세션의 첫 요청에서 규칙 전달을 확인했다. 현재 설치 경로와 원본도 다시 대조했다.

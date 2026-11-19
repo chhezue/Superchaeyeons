@@ -57,7 +57,7 @@ codex plugin add superchaeyeons@superchaeyeons
 2. 명령줄에서는 `/hooks`를, 앱에서는 **Settings > Hooks**를 여세요. 플러그인의 훅을 검토하고 신뢰한 뒤 새 대화를 시작하세요.
 3. 코드를 수정한 뒤 Codex에 프로젝트 루트에서 전체 테스트 명령을 단독으로 실행하도록 요청하세요. 커밋할 때는 Codex가 사전 검사 후 채팅에서 승인을 요청합니다. [설치 후 검수 사례](docs/reports/2026-11-10-dual-harness-runtime.md)
 
-회고 훅은 사용자 메시지를 로컬에 저장합니다. Codex에서 회고를 요청하면 로그인한 Codex CLI가 현재 대화나 지정한 이전 대화에서 하네스 개선 후보를 찾습니다. 주간 훅은 알림만 보냅니다. [실행과 근거 검토](plugin/skills/retro/SKILL.md#codex에서-회고를-요청할-때)
+회고 훅은 사용자 메시지를 로컬에 저장합니다. Codex에서 회고를 요청하면 로그인한 Codex 명령줄 도구가 현재 대화나 지정한 이전 대화에서 하네스 개선 후보를 찾습니다. 주간 훅은 알림만 보냅니다. [실행과 근거 검토](plugin/skills/retro/SKILL.md#codex에서-회고를-요청할-때)
 
 </details>
 
@@ -75,7 +75,7 @@ codex plugin marketplace upgrade superchaeyeons
 codex plugin add superchaeyeons@superchaeyeons
 ```
 
-새 대화에서 변경된 훅을 다시 검토하고, `setup`으로 프로젝트의 에이전트 역할 설정도 갱신합니다.
+새 대화에서 변경된 훅을 다시 검토하고, `setup`으로 프로젝트의 역할 파일을 비교합니다. 사용자가 수정한 파일은 보존하고 승인한 역할만 갱신합니다.
 
 프로젝트 지침이나 단축 명령에 이전 이름이 있으면 아래 표에 따라 바꾸세요. 이름을 바꾼 스킬은 새 이름으로 호출합니다.
 

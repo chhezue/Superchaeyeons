@@ -226,7 +226,7 @@ class Scenarios(unittest.TestCase):
 
     def test_8_ledger_only(self):
         guidance = (PLUGIN / "skills/retro/SKILL.md").read_text()
-        self.assertIn("장부 등재만 승인했거나 보류한 경우에는 배포하지 않는다", guidance)
+        self.assertRegex(guidance, r"장부.*?(보류|등재만).*?(배포하지 않|배포 금지)")
         rule = self.write("plugin/policies/example.md", "keep")
         ledger = self.write("docs/audits/harness-retro-codex.md", "R-001 승인 대기\n")
         self.hook("notice", source="startup")

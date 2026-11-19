@@ -3,7 +3,7 @@
 Codex에서 공통 규칙·스킬을 수정할 때 에이전트가 실행한다. 원본 저장소 쓰기 권한과 현재 프로젝트의 활성 플러그인 설치가 필요하다. 프로젝트별 장부와 세션 근거는 해당 프로젝트에 보관한다.
 
 1. 공식 원본 `https://github.com/chhezue/Superchaeyeons.git`의 기본 브랜치를 임시 폴더에 clone한다. 이 복사본에서 수정안을 만들고 관련 파일만 `git add -- <파일들>`로 지정한다.
-2. 기준 커밋은 `git rev-parse HEAD`로 읽는다. 복사본 밖의 임시 파일에 `git diff --cached --binary --full-index --no-ext-diff HEAD` 출력을 저장하고 SHA-256을 구한다. 이 파일의 diff와 커밋 제목, 푸시 대상, 설치본 갱신 범위를 사용자에게 보여 준다. 사용자에게 명령 실행을 맡기지 않는다.
+2. 기준 커밋은 `git rev-parse HEAD`로 읽는다. 복사본 밖의 임시 파일에 `git diff --cached --binary --full-index --no-ext-diff HEAD` 출력을 저장하고 `SHA-256` 해시를 구한다. 이 파일의 diff와 커밋 제목, 푸시 대상, 설치본 갱신 범위를 사용자에게 보여 준다. 사용자에게 명령 실행을 맡기지 않는다.
 3. 사용자가 실제 반영을 승인하면 **원래 요청한 프로젝트 루트**에서 아래 명령을 실행한다. `runtime`은 `codex`, `publisher`는 세션에 주입된 플러그인 경로 아래의 `scripts/publish-feedback.py`다. 인자는 2단계에서 확인한 값을 쓴다.
 
 ```sh

@@ -255,6 +255,8 @@ def native_selection(f, current=False, foreign=False):
     evidence = re.search(r'근거 파일: `(digests/[^`]+)`', out)
     require(evidence and json.loads((f.store / evidence[1]).read_text())['messages'][1]['text']
             == '이번에도 종료 코드가 빠졌어요.', '검토 파일에서 두 번째 실제 메시지를 찾지 못함')
+    saved = json.loads((f.store / evidence[1]).read_text())
+    require('#1 (' + saved['messages'][0]['date'] + ')' in out, '근거 줄에 사용자 발언 날짜가 빠짐')
     require(queue.read_text().count('UNRELATED_QUEUE') == 1 and
             state.stat().st_mtime_ns == original_time, '지정 분석이 전체 진행 상태를 바꿈')
     baseline = {p: p.read_bytes() for p in f.store.rglob('*') if p.is_file() and p.name != 'runs.tsv'}
@@ -265,6 +267,39 @@ def native_selection(f, current=False, foreign=False):
 case('과거 rollout 지정 결과가 공식 검토 파일에 쌓이고 실패 뒤에도 보존된다', native_selection)
 case('현재 세션도 같은 검토 경로를 쓴다', lambda f: native_selection(f, current=True))
 case('프로젝트가 다른 rollout이면 모델을 부르기 전에 거절한다', lambda f: native_selection(f, foreign=True))
+
+
+def split_session(f):
+    sid = '00000000-0000-4000-8000-000000000110'
+    directory = Path(f.env['CODEX_HOME']) / 'sessions'
+    directory.mkdir(parents=True)
+    def row(kind, payload, time):
+        return json.dumps(dict(type=kind, payload=payload, timestamp='2026-12-01T01:02:' + time + 'Z')) + '\n'
+    meta = row('session_meta', dict(id=sid, cwd=str(f.root)), '00')
+    def user(text, time):
+        return row('response_item', dict(type='message', role='user',
+                   content=[dict(type='input_text', text=text)]), time)
+    first = user('first correction', '01')
+    reply = '<send_user_message_question_reply>' + json.dumps([dict(answer='second correction',
+            question='QUESTION_PRIVATE')]) + '</send_user_message_question_reply>'
+    archive = directory / ('rollout-a-' + sid + '.jsonl.zst')
+    subprocess.run(['zstd', '-q', '-o', str(archive)], input=(meta + first).encode(), check=True)
+    path = directory / ('rollout-b-' + sid + '_part.jsonl')
+    path.write_text(meta + first + row('event_msg', dict(type='user_message', message='first correction'), '01')
+                    + user('<environment_context>ENV_PRIVATE</environment_context>', '02')
+                    + user(reply, '03') + user('first correction', '04'))
+    f.run(ANALYZE, ['run', '--session', sid])
+    files = list((f.store / 'digests').glob('*.json'))
+    require(len(files) == 1, '분할 기록의 근거 파일이 하나가 아님')
+    messages = json.loads(files[0].read_text())['messages']
+    require([m['text'] for m in messages] == ['first correction', 'second correction', 'first correction'],
+            '겹치는 기록·응답 형식·독립적인 반복 발언을 구별하지 못함')
+    path.write_text(path.read_text() + row('turn_context', dict(cwd=str(f.base)), '05'))
+    before = f.backend_log.read_bytes()
+    f.run(ANALYZE, ['run', '--session', sid], expected=1)
+    require(f.backend_log.read_bytes() == before, '다른 프로젝트의 턴이 모델에 전달됨')
+
+case('분할·압축 기록을 같은 세션으로 읽고 실제 발언에만 번호를 매긴다', split_session)
 
 
 def outside_ledger(f):

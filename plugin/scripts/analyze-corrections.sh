@@ -107,7 +107,6 @@ def queued_texts(att):
     return []
 
 def digest(path, sid=None, native=False):
-    path = os.fspath(path)
     msgs, bad, lines = [], 0, 0
     sig = {"rejected": 0, "hook_blocked": 0, "stop_hook": 0, "interrupted": 0}
 
@@ -122,6 +121,13 @@ def digest(path, sid=None, native=False):
             t = b[:CAP].decode("utf-8", "ignore") + " …"
         msgs.append({"n": len(msgs) + 1, "text": t, "date": local_date(ts)})
 
+    if native:
+        for _, timestamp, body in codex["native_messages"](path, sid, Path(ROOT).resolve()):
+            add(body, timestamp)
+        date = datetime.date.fromtimestamp(max(p.stat().st_mtime for p in path))
+        return {"session": sid, "date": date.isoformat(), "message_count": len(msgs),
+                "messages": msgs, "signals": sig, "unparsed_lines": 0, "extract_failed": not msgs}
+
     with open(path, encoding="utf-8", errors="replace") as fh:
         for raw in fh:
             if not raw.strip():
@@ -134,18 +140,6 @@ def digest(path, sid=None, native=False):
                 continue
             if not isinstance(d, dict):
                 bad += 1
-                continue
-            if native:
-                payload = d.get("payload") or {}
-                if d.get("type") == "session_meta":
-                    if payload.get("id") != sid or codex["project_of"](payload.get("cwd", "")) != Path(ROOT).resolve():
-                        raise ValueError("rollout의 세션 ID 또는 프로젝트가 달라졌습니다")
-                elif d.get("type") == "turn_context" and payload.get("cwd"):
-                    if codex["project_of"](payload["cwd"]) != Path(ROOT).resolve():
-                        raise ValueError("rollout에 다른 프로젝트의 턴이 있습니다")
-                elif d.get("type") == "event_msg" and payload.get("type") == "user_message":
-                    if isinstance(payload.get("message"), str):
-                        add(payload["message"], d.get("timestamp"))
                 continue
             if CODEX:
                 if d.get("type") in ("harness_feedback", "harness_user_message") and isinstance(d.get("text"), str):
@@ -290,9 +284,11 @@ def render(c, digests):
         out.append(f"- 뺀 근거: {dropped}")
     for e in ev:
         d = digests[e["session"]]
-        text = d["messages"][e["message"] - 1]["text"]
+        message = d["messages"][e["message"] - 1]
+        text = message["text"]
+        date = (message.get("date") if CODEX else None) or d["date"]
         quote = (" ".join(text.splitlines()) if CODEX else text.replace("\n", " "))[:100]
-        out.append(f"- 근거: `{e['session']}` #{e['message']} ({d['date']}) — {quote}")
+        out.append(f"- 근거: `{e['session']}` #{e['message']} ({date}) — {quote}")
     if CODEX:
         for sid in dict.fromkeys(e["session"] for e in ev):
             out.append(f"- 근거 파일: `{digests[sid]['evidence_file']}`")

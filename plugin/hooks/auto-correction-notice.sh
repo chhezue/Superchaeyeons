@@ -63,7 +63,7 @@ candidates=0
 [ -f "$STORE/candidates.md" ] && candidates="$(grep -c '^### ' "$STORE/candidates.md" 2>/dev/null)"
 
 started=""
-if [ "$auto_analyze" = 1 ] && [ "$sessions" != 0 ] && [ -f "$state" ] && [ -x "$ANALYZE" ] \
+if [ "$harness_runtime" = claude ] && [ "$auto_analyze" = 1 ] && [ "$sessions" != 0 ] && [ -f "$state" ] && [ -x "$ANALYZE" ] \
 	&& [ -n "$(find "$state" -mmin +"$INTERVAL_MIN" 2>/dev/null)" ]; then
 	lock="$STORE/auto.lock"
 	[ -n "$(find "$lock" -maxdepth 0 -mmin +1440 2>/dev/null)" ] && rmdir "$lock" 2>/dev/null
@@ -96,11 +96,15 @@ elif [ "$candidates" != 0 ]; then
 	hint="검토할 후보가 있으니 사용자에게 review-harness-feedback 스킬을 제안한다."
 else
 	if [ "$harness_runtime" = codex ]; then
-		line="$line — HARNESS_RUNTIME=codex ${ANALYZE}로 분석"
+		line="$line — review-harness-feedback에서 회고 요청 (HARNESS_RUNTIME=codex)"
 	else
 		line="$line — ${ANALYZE}로 분석"
 	fi
-	hint="분석은 사용자가 따로 돌린다. 이 세션에서 돌리지 않는다."
+	if [ "$harness_runtime" = codex ]; then
+        hint="사용자가 회고를 요청하면 review-harness-feedback으로 분석한다."
+    else
+        hint="분석은 사용자가 따로 돌린다. 이 세션에서 돌리지 않는다."
+    fi
 fi
 printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s %s"}}\n' "$line" "$line" "$hint"
 exit 0

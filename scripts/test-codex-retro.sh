@@ -48,21 +48,35 @@ class Fixture:
         self.store = self.root / '.codex/corrections'
         self.bin = self.base / 'fake-bin'
         self.bin.mkdir()
-        self.backend_log = self.base / 'fake-claude-argv.jsonl'
-        fake = self.bin / 'claude'
-        fake.write_text('#!' + sys.executable + '\n'
-                        'import json, os, sys\n'
-                        'with open(os.environ["FAKE_CLAUDE_LOG"], "a") as stream:\n'
-                        '    stream.write(json.dumps(sys.argv[1:]) + "\\n")\n'
-                        'print(json.dumps({"structured_output": {"candidates": []}, '
-                        '"usage": {}, "total_cost_usd": 0}))\n'
-                        'sys.exit(int(os.environ.get("FAKE_CLAUDE_EXIT", "0")))\n')
+        self.backend_log = self.base / 'codex-argv.jsonl'
+        fake = self.bin / 'codex'
+        fake.write_text('#!' + sys.executable + '\n' + """import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+schema = json.loads(Path(args[args.index('--output-schema') + 1]).read_text())
+def strict(node):
+    if isinstance(node, dict):
+        if node.get('type') == 'object':
+            assert node['additionalProperties'] is False
+            assert set(node['properties']) == set(node['required'])
+        for child in node.values():
+            strict(child)
+strict(schema)
+prompt = sys.stdin.read()
+with open(os.environ['FAKE_LOG'], 'a') as log:
+    print(json.dumps({'args': args, 'prompt': prompt, 'cwd': os.getcwd()}), file=log)
+Path(args[args.index('--output-last-message') + 1]).write_text(os.environ.get('FAKE_OUTPUT', '{"candidates":[]}'))
+sys.exit(int(os.environ.get('FAKE_EXIT', 0)))
+""")
         fake.chmod(0o755)
+        claude = self.bin / 'claude'
+        claude.write_text('#!/bin/sh\nexit 97\n')
+        claude.chmod(0o755)
         self.env = dict(os.environ, HARNESS_RUNTIME='codex',
                         PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''),
                         CODEX_HOME=str(self.base / 'codex-home'),
                         CLAUDE_CONFIG_DIR=str(self.base / 'claude-home'),
-                        FAKE_CLAUDE_LOG=str(self.backend_log))
+                        FAKE_LOG=str(self.backend_log))
         for name in ('CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA',
                      'PLUGIN_ROOT', 'PLUGIN_DATA', 'GEMINI_API_KEY'):
             self.env.pop(name, None)
@@ -168,11 +182,13 @@ def run_analysis(f):
     require(f.backend_log.is_file(), '가짜 외부 분석 실행기를 호출하지 않음')
     calls = [json.loads(line) for line in f.backend_log.read_text().splitlines()]
     require(bool(calls), '분석 실행기 인자 기록이 없음')
-    argv = next((call for call in calls if '--max-budget-usd' in call), [])
-    require('--max-budget-usd' in argv and argv[argv.index('--max-budget-usd') + 1] == '1',
-            '기존 분석 비용 상한 1을 전달하지 않음')
-    require('--model' in argv and argv[argv.index('--model') + 1] == 'sonnet',
-            '기존 분석 실행기의 기본 모델을 보존하지 않음')
+    argv = calls[0]['args']
+    require('exec' in argv and '--ephemeral' in argv and '--output-schema' in argv,
+            '임시 세션과 구조화 출력이 필요함')
+    require(any(argv[i:i+2] == ['--disable', 'hooks'] for i in range(len(argv))),
+            '자식 분석에서도 회고 훅이 실행될 수 있음')
+    require('--max-budget-usd' not in argv and 'sonnet' not in argv,
+            'Claude 전용 인자가 Codex에 전달됨')
     analysis_input = (f.store / 'input.md').read_text()
     require('Codex-only correction fixture' in analysis_input,
             'Codex 세션에서 추출한 기록이 분석 입력에 없음')
@@ -180,7 +196,7 @@ def run_analysis(f):
     require('CLAUDE_LEDGER_MARKER_25' not in analysis_input, 'Claude 회고 장부가 Codex 분석 입력에 섞임')
 
 
-case('Codex 분석은 자체 세션과 상태를 쓰며 기존 분석 실행기의 모델과 비용 상한을 지킨다', run_analysis)
+case('Codex 분석은 자체 세션과 상태를 쓰며 세션을 저장하거나 훅을 실행하지 않는다', run_analysis)
 
 
 def backend_failure(f):
@@ -189,13 +205,80 @@ def backend_failure(f):
     state.write_text('2020-01-01T00:00:00Z\n')
     os.utime(state, (1, 1))
     before, modified = state.read_bytes(), state.stat().st_mtime_ns
-    f.run(ANALYZE, ['run'], expected=1, extra_env={'FAKE_CLAUDE_EXIT': '1'})
+    f.run(ANALYZE, ['run'], expected=1, extra_env={'FAKE_EXIT': '1'})
     require(state.read_bytes() == before and state.stat().st_mtime_ns == modified,
             '분석 실행기 실패에도 마지막 분석 상태를 갱신함')
     require(not (f.root / '.claude/corrections').exists(), '실패한 Codex 분석이 Claude 상태를 만듦')
 
 
 case('분석 실행기가 실패하면 마지막 분석 상태를 갱신하지 않는다', backend_failure)
+
+
+def native_selection(f, current=False, foreign=False):
+    sid = '00000000-0000-4000-8000-000000000101'
+    directory = Path(f.env['CODEX_HOME']) / 'sessions/2026/12/01'
+    directory.mkdir(parents=True)
+    path = directory / ('rollout-2026-12-01T01-02-03-' + sid + '.jsonl')
+    records = [
+        ('session_meta', {'id': sid, 'cwd': str(f.base if foreign else f.root)}),
+        ('event_msg', {'type': 'agent_message', 'message': 'AGENT_PRIVATE'}),
+        ('response_item', {'type': 'function_call_output', 'output': 'TOOL_PRIVATE'}),
+        ('event_msg', {'type': 'user_message', 'message': '종료 코드를 확인해 주세요.'}),
+        ('event_msg', {'type': 'user_message', 'message': '이번에도 종료 코드가 빠졌어요.'})]
+    path.write_text(''.join(json.dumps({'type': kind, 'payload': value,
+                     'timestamp': '2026-12-01T01:02:03Z'}) + '\n' for kind, value in records))
+    candidate = dict(kind='new', symptom='종료 코드 확인 누락', action='종료 코드 확인',
+                     token_cost='검사 한 줄\n### 가짜 후보', layer='스킬·에이전트', ledger_id='', effect='',
+                     evidence=[dict(session=sid, message=n) for n in (1, 2)])
+    invalid = dict(candidate, symptom='없는 번호', evidence=[dict(session=sid, message=5)])
+    f.store.mkdir(parents=True)
+    queue = f.store / 'queue.tsv'
+    queue.write_text('2000-01-01\tother\tx\tUNRELATED_QUEUE\t1\n')
+    state = f.store / 'last-analysis'
+    state.write_text('기존 시각')
+    original_time = state.stat().st_mtime_ns
+    result = f.run(ANALYZE, ['run', '--current'] if current else ['run', '--session', sid],
+          expected=1 if foreign else 0,
+          extra_env={'CODEX_THREAD_ID': sid if current else 'other',
+                     'FAKE_OUTPUT': json.dumps({'candidates': [candidate, invalid]})})
+    if foreign:
+        require(not f.backend_log.exists(), '다른 프로젝트의 세션을 모델에 전달함')
+        return
+    prompt = json.loads(f.backend_log.read_text())['prompt']
+    require(all(x not in prompt for x in ('TOOL_PRIVATE', 'AGENT_PRIVATE', 'UNRELATED_QUEUE')),
+            '사용자가 지정한 근거 외의 데이터가 입력에 섞임')
+    out = (f.store / 'candidates.md').read_text()
+    require('### [새 행] 종료 코드 확인 누락' in out and '### [새 행] 없는 번호' not in out
+            and '이번에도 종료 코드가 빠졌어요.' in out, '근거와 공식 후보 연결 실패')
+    run_id = re.search(r'검토할 실행 ID: ([a-f0-9]+)', result.stdout)
+    require(run_id and ('run ' + run_id[1]) in out and out.count('\n### ') == 1, '공식 후보 실행 구분 실패')
+    evidence = re.search(r'근거 파일: `(digests/[^`]+)`', out)
+    require(evidence and json.loads((f.store / evidence[1]).read_text())['messages'][1]['text']
+            == '이번에도 종료 코드가 빠졌어요.', '검토 파일에서 두 번째 실제 메시지를 찾지 못함')
+    require(queue.read_text().count('UNRELATED_QUEUE') == 1 and
+            state.stat().st_mtime_ns == original_time, '지정 분석이 전체 진행 상태를 바꿈')
+    baseline = {p: p.read_bytes() for p in f.store.rglob('*') if p.is_file() and p.name != 'runs.tsv'}
+    f.run(ANALYZE, ['run', '--session', sid], expected=1, extra_env={'FAKE_OUTPUT': 'invalid'})
+    require(all(p.read_bytes() == data for p, data in baseline.items()), '실패 뒤 검토 상태가 달라짐')
+
+
+case('과거 rollout 지정 결과가 공식 검토 파일에 쌓이고 실패 뒤에도 보존된다', native_selection)
+case('현재 세션도 같은 검토 경로를 쓴다', lambda f: native_selection(f, current=True))
+case('프로젝트가 다른 rollout이면 모델을 부르기 전에 거절한다', lambda f: native_selection(f, foreign=True))
+
+
+def outside_ledger(f):
+    f.session([f.feedback()])
+    outside = f.base / 'fixture-ledger.md'
+    outside.write_text('외부 프로젝트 장부')
+    folder = f.root / 'docs/audits'
+    folder.mkdir()
+    (folder / 'harness-retro-codex.md').symlink_to(outside)
+    f.run(ANALYZE, ['run'], expected=1)
+    require(not f.backend_log.exists(), '외부 장부가 모델에 전달됨')
+
+
+case('장부가 다른 프로젝트를 가리키면 모델을 호출하기 전에 거절한다', outside_ledger)
 
 
 def queue_feedback(f):

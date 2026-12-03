@@ -68,7 +68,7 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
 │   ├── auto-inject-path-rules.sh     PostToolUse Read|Write|Edit|MultiEdit|NotebookEdit — 다룬 파일이 paths: glob에 맞으면 그 규칙을 세션당 한 번 주입
 │   ├── auto-format.sh                PostToolUse Write|Edit|MultiEdit|NotebookEdit — 고친 파일이 FORMAT_PATHS에 맞으면 FORMAT_CMD (막지 않음)
 │   ├── auto-correction-queue.sh      PostToolUse Write|Edit|MultiEdit|NotebookEdit — 정정 기억(type: feedback) 저장을 정정 대기열에 기록
-│   └── auto-correction-notice.sh     SessionStart — 마지막 회고 분석 뒤 세션·정정 기억·검토할 후보 수를 한 줄로 (셋 다 0이면 출력 없음) · 7일 지나면 분석을 뒤에서 띄움
+│   └── auto-correction-notice.sh     SessionStart — 마지막 회고 분석 뒤 세션·정정 기억·검토할 후보 수를 한 줄로 (셋 다 0이면 출력 없음) · Claude는 7일 지나면 분석을 뒤에서 띄움
 └── scripts/                          도구 — 스킬·에이전트 본문은 ${CLAUDE_PLUGIN_ROOT}/scripts/…로 부른다. 프로젝트 루트는 git 최상위(없으면 현재 폴더)
     ├── dev.sh                        빌드·테스트·실행 엔진 (프로젝트 값은 dev.conf)
     ├── check-portability.sh          부품 계약 · 슬롯·구성 요소 목록 대조 · always-load 예산 (패턴 portability-patterns.txt)
@@ -77,6 +77,7 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
     ├── init-harness-probe.sh         init-harness 1단계 실측
     ├── inspect-copied-harness.py     --migration 실측에서 기존 훅·파일·참조 위치 조사
     ├── analyze-corrections.sh        회고 분석 (별도 실행)
+    ├── codex-retro.py                지정한 Codex 세션 조회 및 구조화 분석 실행
     └── polish-with-gemini.sh         글 다듬기 (스킬 단계에서 부름)
 .claude/                              이 저장소 전용·프로젝트 층
 ├── harness.conf                      프로젝트 설정 — 슬롯·플래그·훅 판정 값(키=값). 훅이 읽고 세션 시작에 표로 들어온다
@@ -151,6 +152,6 @@ Codex 세션 연결 `plugin/hooks/codex-context.py`는 SessionStart·SubagentSta
 
 초기 설정의 도구 선택은 `init-harness`가 `plugin/scripts/configure-harness.py`를 호출해 수행한다. 공통 값은 한 벌이며 Claude JSON과 Codex TOML·역할·명령 규칙만 도구별로 생성한다. 생성 역할 3개의 원본은 `plugin/agents/*.md`다. 사용자 수정·외부 심볼릭 링크는 덮어쓰지 않는다. `scripts/test-harness-config.sh`가 선택·합치기·충돌·멱등성을 검사한다.
 
-회고·다듬기 도구는 HARNESS_RUNTIME으로 도구별 상태를 선택한다. Codex는 `.codex/corrections/`·`.codex/polish/`와 `harness-retro-codex.md` 장부를 사용하고 현재 프로젝트 사용자 메시지와 확인한 feedback의 자체 JSONL을 분석한다. UserPromptSubmit는 원문을 로컬 기록하며 정정 여부는 분석 단계에서 판단한다. 공통 분석 실행기·모델·비용 상한·최초 수동 분석 후 7일 자동 조건은 유지한다. `scripts/test-codex-retro.sh`는 가짜 분석 실행기로 격리·실패·기록·상한 인자를 검증한다.
+회고·다듬기 도구는 HARNESS_RUNTIME으로 도구별 상태를 선택한다. Codex는 `.codex/corrections/`·`.codex/polish/`와 `harness-retro-codex.md` 장부를 사용하고 현재 프로젝트 사용자 메시지와 확인한 feedback의 자체 JSONL을 분석한다. UserPromptSubmit는 원문을 로컬 기록하며 정정 여부는 분석 단계에서 판단한다. Codex에서 회고를 요청하면 로그인한 CLI가 현재·지정 세션의 사용자 근거로 공통 하네스 후보를 제안한다. 주간 훅은 알림만 낸다. `scripts/test-codex-retro.sh`가 세션 선택, 근거, 실패와 실행 격리를 검증한다.
 
 Codex 설정 생성의 실행 전제는 루트 README를 따른다. 표준 TOML 파서를 사용한다. 생성 역할은 플러그인 업데이트 뒤 init-harness로 재동기화한다. 실제 Codex 설치 캐시에서 스킬 8개·훅 12개가 발견돼도, 훅 신뢰 전에는 실행 보호를 보장하지 않는다.

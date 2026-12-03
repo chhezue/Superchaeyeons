@@ -49,4 +49,4 @@ BLOCK_GIT_DISCARD	hook	막기 — git 이력·작업 트리 버리기	1이면 re
 BLOCK_CHECK_BYPASS	hook	막기 — 검사 우회·시크릿 커밋	1이면 commit --no-verify·.env add를 막는다
 BLOCK_DATA_DELETE	hook	막기 — 데이터 저장소 삭제	1이면 SQL DROP·compose down -v를 막는다
 BLOCK_SYSTEM	hook	막기 — 시스템 위험	1이면 curl|sh·chmod -R 777·dd of=/dev/를 막는다
-AUTO_ANALYZE	hook	회고 자동 분석	1이면 마지막 분석에서 7일이 지났을 때 세션 시작 알림 훅이 분석을 뒤에서 띄운다
+AUTO_ANALYZE	hook	회고 자동 분석	Claude에서 1이면 마지막 분석에서 7일이 지났을 때 세션 시작 알림 훅이 분석을 뒤에서 띄운다

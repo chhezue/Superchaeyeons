@@ -71,7 +71,7 @@ Superchaeyeons는 Claude Code와 Codex가 프로젝트의 개발 절차를 따�
 3. CLI에서는 `/hooks`, 앱에서는 **Settings > Hooks**를 엽니다. `superchaeyeons`의 훅을 검토하고 신뢰합니다. Codex는 사용자가 신뢰한 훅만 실행합니다.
 4. 같은 프로젝트에서 새 대화를 열고 에이전트에게 작은 코드 수정을 요청합니다. 프로젝트 루트에서 세션의 설정 표에 표시된 전체 테스트 명령을 단독으로 실행한 뒤 완료를 보고하는지 확인합니다. [설치 후 실행 검수 사례](docs/reports/2026-11-10-dual-harness-runtime.md)
 
-회고 훅을 신뢰하면 Codex는 메시지를 보낼 때마다 현재 프로젝트의 사용자 메시지 원문을 `.codex/corrections/sessions/`에 로컬로 저장합니다. 첫 분석은 사용자가 직접 시작합니다. 분석 시 길이를 제한한 메시지를 Claude CLI에 전달하며 실행당 비용 상한은 1달러입니다. 이후에는 `AUTO_ANALYZE=1`이고 마지막 분석에서 7일이 지났으며 새 기록이 있을 때 자동 분석합니다.
+회고 훅은 사용자 메시지를 로컬에 저장합니다. Codex에서 회고를 요청하면 로그인한 Codex CLI가 현재 대화나 지정한 이전 대화에서 하네스 개선 후보를 찾습니다. 주간 훅은 알림만 보냅니다. [실행과 근거 검토](plugin/skills/review-harness-feedback/SKILL.md#codex에서-회고를-요청할-때)
 
 ## 검증 범위
 

@@ -5,7 +5,7 @@ description: 회고 분석이 낸 하네스 개선 후보를 사용자와 하나
 
 # 하네스 개선 후보 검토
 
-회고 루프의 **검토** 단계다. 루프는 세 단계로 돈다 — 일하던 에이전트가 "회고할 때인가"를 스스로 판단하지 않아도 돌게 하기 위해서다(`{{문서 루트}}/specs/cross-cutting/harness-retro-loop.md`).
+회고 루프의 **검토** 단계다. 아래 표는 Claude의 흐름이다. 루프는 세 단계로 돈다 — 일하던 에이전트가 "회고할 때인가"를 스스로 판단하지 않아도 돌게 하기 위해서다(`{{문서 루트}}/specs/cross-cutting/harness-retro-loop.md`).
 
 | 단계 | 누가 | 결과 |
 |---|---|---|
@@ -25,14 +25,25 @@ description: 회고 분석이 낸 하네스 개선 후보를 사용자와 하나
 | 코드·설계 개선 | `verify-work` 마무리 후속 제안 | ERD·API 설계·쿼리 성능·패키지 구조 |
 | 범위를 다음 이슈로 미루기 | `write-spec` 스킬 "범위를 미룰 때" | Draft 스펙 + 이슈 생성 |
 
-Codex의 회고 경로와 분석 실행 환경은 [분석 지침](references/analyze.md)의 「Codex 기록과 실행」을 따른다.
+### Codex에서 회고를 요청할 때
+
+사용자가 `retro` 또는 회고를 요청하면 분석까지 실행한다. 이전 대화 ID를 주면 그 세션을, 별도 지정이 없으면 현재 세션을 선택한다. 프로젝트 루트에서 세션에 주입된 플러그인 절대 경로를 사용한다.
+
+```sh
+HARNESS_RUNTIME=codex "${PLUGIN_ROOT}/scripts/analyze-corrections.sh" run --session "$SESSION_ID"
+HARNESS_RUNTIME=codex "${PLUGIN_ROOT}/scripts/analyze-corrections.sh" run --current
+```
+
+두 명령 중 요청에 맞는 하나만 실행한다. 현재 ID 환경 변수가 없으면 현재 대화의 확인된 ID를 `--session`에 준다. 후보 검토만 요청하면 기존 후보부터 연다. 분석 실패는 원인을 알리고 멈춘다. 후보가 0건이면 결과를 알리고 끝낸다. 후보가 있으면 `.codex/corrections/candidates.md`에서 출력된 실행 ID와 같은 절만 열고 아래 2단계부터 진행한다. 후보가 가리키는 `digests/` 파일의 메시지 번호와 실제 인용을 대조한다. 구버전 후보의 근거는 `digests/<세션 ID>.json`에 있다. 여러 프로젝트에 적용할 수 있는 하네스 결함인지 확인한 후 하나씩 묻는다.
+
+승인한 후보만 `{{문서 루트}}/audits/harness-retro-codex.md`에 기록한다. 첫 승인 때 장부가 없으면 ID, 날짜, 증상, 후보 조치, 상태, 효과, 재발 열을 만든다. 장부에는 증상과 조치, 근거 참조만 적고 사용자 발언 원문은 로컬 근거 파일에 둔다. 아래 단계의 후보 파일과 장부 경로는 Codex에서 이 절의 경로를 사용한다.
 
 ## When to Use
 
 - 세션 시작 알림에 검토할 후보가 있을 때
 - 사용자가 "회고", "이번에 배운 거 정리" 등을 요청할 때
 
-**생략:** 후보 파일에 `### ` 후보가 없을 때. 억지로 후보를 만들지 않는다 — 사용자가 회고를 요청했는데 후보가 없으면 마지막 분석 시각(`.claude/corrections/last-analysis`)과 분석 명령 `${CLAUDE_PLUGIN_ROOT}/scripts/analyze-corrections.sh`를 알려 주고 멈춘다. 분석은 비용이 드는 별도 실행이라 사용자가 돌린다.
+**Claude에서 생략:** 후보 파일에 `### ` 후보가 없을 때. 억지로 후보를 만들지 않는다 — 사용자가 회고를 요청했는데 후보가 없으면 마지막 분석 시각(`.claude/corrections/last-analysis`)과 분석 명령 `${CLAUDE_PLUGIN_ROOT}/scripts/analyze-corrections.sh`를 알려 주고 멈춘다. 분석은 비용이 드는 별도 실행이라 사용자가 돌린다.
 
 ## Steps
 

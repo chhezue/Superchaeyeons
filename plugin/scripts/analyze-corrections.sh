@@ -8,6 +8,7 @@
 #   plugin/scripts/analyze-corrections.sh run --model M --session ID [--session ID]...
 #                                 # 시험 실행 — 고른 세션만. 결과는 trials/에 쓰고 마지막 분석 시각은 건드리지 않는다
 #                                 # (모델 비교처럼 같은 입력을 여러 번 돌릴 때)
+#   HARNESS_RUNTIME=codex plugin/scripts/analyze-corrections.sh run --session ID  # 공식 후보에 추가 (--current는 현재 세션)
 #   plugin/scripts/analyze-corrections.sh digest <대화 기록.jsonl>          # 요약 하나만 출력 (추출 실패면 exit 1)
 #
 # exit 0 = 성공 또는 새 세션 없음(모델을 부르지 않음) · exit 1 = 분석 실패·비용 상한·추출 실패 · exit 2 = 사용법 오류
@@ -35,6 +36,10 @@ ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 HARNESS_RUNTIME="${HARNESS_RUNTIME:-claude}"
 case "$HARNESS_RUNTIME" in claude|codex) ;; *) echo "지원하지 않는 하네스 도구" >&2; exit 2 ;; esac
+if [ "$HARNESS_RUNTIME" = codex ]; then
+    ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+    umask 077
+fi
 STORE="$ROOT/.$HARNESS_RUNTIME/corrections"
 TRANSCRIPTS="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$(printf '%s' "$ROOT" | sed 's/[^A-Za-z0-9]/-/g')"
 [ "$HARNESS_RUNTIME" = codex ] && TRANSCRIPTS="$STORE/sessions"
@@ -53,11 +58,15 @@ command -v python3 >/dev/null 2>&1 || { echo "python3가 필요합니다" >&2; e
 
 export ROOT PLUGIN_ROOT STORE TRANSCRIPTS LEDGER CLAUDE_BIN MODEL BUDGET HARNESS_RUNTIME
 python3 - "$@" <<'PY'
-import datetime, json, os, re, subprocess, sys, time
+import datetime, fcntl, hashlib, io, json, os, re, runpy, subprocess, sys, time, uuid
+from pathlib import Path
 
 ENV = os.environ
 ROOT, STORE, TRANSCRIPTS, LEDGER = ENV["ROOT"], ENV["STORE"], ENV["TRANSCRIPTS"], ENV["LEDGER"]
 PROMPT = os.path.join(ENV["PLUGIN_ROOT"], "skills/review-harness-feedback/references/analyze.md")
+CODEX = ENV["HARNESS_RUNTIME"] == "codex"
+if CODEX:
+    codex = runpy.run_path(os.path.join(ENV["PLUGIN_ROOT"], "scripts/codex-retro.py"))
 CAP = 500  # 메시지마다 바이트 상한 — 긴 붙여넣기 하나가 입력을 다 먹지 않게 (스펙 실험: 상한이 없으면 세션 10개에 166KB)
 
 # ---- 요약 추출 ---------------------------------------------------------------------
@@ -97,7 +106,8 @@ def queued_texts(att):
         return [p.get("text") or "" for p in prompt if isinstance(p, dict) and p.get("type") == "text"]
     return []
 
-def digest(path):
+def digest(path, sid=None, native=False):
+    path = os.fspath(path)
     msgs, bad, lines = [], 0, 0
     sig = {"rejected": 0, "hook_blocked": 0, "stop_hook": 0, "interrupted": 0}
 
@@ -125,7 +135,19 @@ def digest(path):
             if not isinstance(d, dict):
                 bad += 1
                 continue
-            if ENV.get("HARNESS_RUNTIME") == "codex":
+            if native:
+                payload = d.get("payload") or {}
+                if d.get("type") == "session_meta":
+                    if payload.get("id") != sid or codex["project_of"](payload.get("cwd", "")) != Path(ROOT).resolve():
+                        raise ValueError("rollout의 세션 ID 또는 프로젝트가 달라졌습니다")
+                elif d.get("type") == "turn_context" and payload.get("cwd"):
+                    if codex["project_of"](payload["cwd"]) != Path(ROOT).resolve():
+                        raise ValueError("rollout에 다른 프로젝트의 턴이 있습니다")
+                elif d.get("type") == "event_msg" and payload.get("type") == "user_message":
+                    if isinstance(payload.get("message"), str):
+                        add(payload["message"], d.get("timestamp"))
+                continue
+            if CODEX:
                 if d.get("type") in ("harness_feedback", "harness_user_message") and isinstance(d.get("text"), str):
                     add(d["text"], d.get("timestamp"))
                 else:
@@ -165,7 +187,7 @@ def digest(path):
                 if d.get("isMeta") or d.get("isCompactSummary"):
                     continue
                 add(t, d.get("timestamp"))
-    sid = os.path.basename(path)[:-len(".jsonl")] if path.endswith(".jsonl") else os.path.basename(path)
+    sid = sid or Path(path).stem
     return {"session": sid, "date": datetime.date.fromtimestamp(os.path.getmtime(path)).isoformat(),
             "message_count": len(msgs), "messages": msgs, "signals": sig, "unparsed_lines": bad,
             "extract_failed": lines > 0 and not msgs}
@@ -268,8 +290,12 @@ def render(c, digests):
         out.append(f"- 뺀 근거: {dropped}")
     for e in ev:
         d = digests[e["session"]]
-        quote = d["messages"][e["message"] - 1]["text"].replace("\n", " ")[:100]
+        text = d["messages"][e["message"] - 1]["text"]
+        quote = (" ".join(text.splitlines()) if CODEX else text.replace("\n", " "))[:100]
         out.append(f"- 근거: `{e['session']}` #{e['message']} ({d['date']}) — {quote}")
+    if CODEX:
+        for sid in dict.fromkeys(e["session"] for e in ev):
+            out.append(f"- 근거 파일: `{digests[sid]['evidence_file']}`")
     return "\n".join(out) + "\n"
 
 SCHEMA = {
@@ -312,9 +338,22 @@ def log_run(**f):
 
 def run(argv):
     model, budget, picked = ENV.get("MODEL", ""), ENV.get("BUDGET", ""), []
+    if CODEX:
+        model = ""
     i = 0
     while i < len(argv):
         a = argv[i]
+        if CODEX and a == "--current":
+            if picked or "--session" in argv or argv.count("--current") != 1:
+                print("--current와 다른 세션 선택을 함께 쓸 수 없습니다", file=sys.stderr); return 2
+            current = ENV.get("CODEX_THREAD_ID")
+            if not current:
+                print("현재 세션 ID가 없습니다. --session ID를 사용하세요", file=sys.stderr); return 2
+            picked.append(current)
+            i += 1
+            continue
+        if CODEX and a == "--budget":
+            print("--budget은 Claude 전용입니다", file=sys.stderr); return 2
         if a in ("--model", "--budget", "--session") and i + 1 < len(argv):
             if a == "--model": model = argv[i + 1]
             elif a == "--budget": budget = argv[i + 1]
@@ -322,19 +361,25 @@ def run(argv):
             i += 2
         else:
             print(f"모르는 인자: {a}", file=sys.stderr); return 2
-    if not model:
+    if not CODEX and not model:
         print("모델을 정하지 않았다 — 첫 실행은 --model sonnet과 --model opus로 비교하고, 고른 모델을 이 스크립트의 MODEL에 적는다", file=sys.stderr)
         return 2
     if ENV.get("HARNESS_RUNTIME") == "codex" and any(not re.fullmatch(r"[A-Za-z0-9_-]+", sid) for sid in picked):
         print("Codex 세션 ID 형식이 잘못됐습니다", file=sys.stderr); return 1
-    trial = bool(picked)
-    kind = "시험" if trial else "정기"
+    trial = bool(picked) and not CODEX
+    kind = "시험" if trial else "지정" if picked else "정기"
     os.makedirs(os.path.join(STORE, "digests"), exist_ok=True)
     started = time.time()
     at = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
     state = os.path.join(STORE, "last-analysis")
 
-    if trial:
+    sources = {}
+    if picked and CODEX:
+        for sid in dict.fromkeys(picked):
+            path, native = codex["selected_source"](sid, ROOT, TRANSCRIPTS)
+            sources[path] = (sid, native)
+        files = list(sources)
+    elif trial:
         files = [os.path.join(TRANSCRIPTS, s + ".jsonl") for s in picked]
         missing = [f for f in files if not os.path.isfile(f)]
         if missing:
@@ -353,11 +398,13 @@ def run(argv):
 
     digests = {}
     for f in files:
-        d = digest(f)
+        d = digest(f, *sources.get(f, ()))
         digests[d["session"]] = d
-        with open(os.path.join(STORE, "digests", d["session"] + ".json"), "w", encoding="utf-8") as fh:
-            json.dump(d, fh, ensure_ascii=False, indent=1)
-    failed = [s for s, d in digests.items() if d["extract_failed"]]
+        if not CODEX:
+            with open(os.path.join(STORE, "digests", d["session"] + ".json"), "w", encoding="utf-8") as fh:
+                json.dump(d, fh, ensure_ascii=False, indent=1)
+    failed = [s for s, d in digests.items() if d["extract_failed"] or
+              (CODEX and (not d["message_count"] or d["unparsed_lines"]))]
     if failed:
         log_run(at=at, kind=kind, model=model, sessions=len(files), result="추출 실패", failed=len(failed))
         print("추출 실패 — 줄은 있는데 사용자 메시지를 하나도 뽑지 못했다(대화 기록 형식이 바뀌었을 수 있다): " + " ".join(failed))
@@ -365,61 +412,94 @@ def run(argv):
         return 1
 
     queue_path = os.path.join(STORE, "queue.tsv")
-    queue = open(queue_path, encoding="utf-8").read().splitlines() if os.path.isfile(queue_path) else []
+    queue = []
+    if not (CODEX and picked) and os.path.isfile(queue_path):
+        queue = Path(queue_path).read_text(encoding="utf-8").splitlines()
+    if CODEX and not Path(LEDGER).resolve().is_relative_to(Path(ROOT).resolve()):
+        raise ValueError("Codex 장부 경로가 프로젝트 밖입니다")
     ledger = open(LEDGER, encoding="utf-8").read() if os.path.isfile(LEDGER) else ""
     # 메시지 날짜는 판정에만 쓰고 모델에는 넘기지 않는다 — 세션마다 메시지 수만큼 입력이 늘어난다
     payload = {"sessions": [dict(d, messages=[{"n": m["n"], "text": m["text"]} for m in d["messages"]]) for d in digests.values()],
                "correction_queue": [dict(zip(["date", "session", "file", "description", "count"], q.split("\t"))) for q in queue],
                "ledger": ledger}
     prompt = open(PROMPT, encoding="utf-8").read() + "\n\n## 입력\n\n```json\n" + json.dumps(payload, ensure_ascii=False, indent=1) + "\n```\n"
-    with open(os.path.join(STORE, "input.md"), "w", encoding="utf-8") as fh:
-        fh.write(prompt)
     size = len(prompt.encode("utf-8"))
-    print(f"입력 {size // 1024}KB · 모델 {model} · 비용 상한 ${budget}")
+    if CODEX:
+        try:
+            out = codex["analyze"](prompt, SCHEMA, model)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            log_run(at=at, kind=kind, model=model or "Codex", sessions=len(files), result="실패")
+            print(f"분석 실패 — {error}", file=sys.stderr)
+            return 1
+        model = model or "Codex"
+        common = dict(at=at, kind=kind, model=model, sessions=len(files), input_bytes=size)
+    else:
+        with open(os.path.join(STORE, "input.md"), "w", encoding="utf-8") as fh:
+            fh.write(prompt)
+        print(f"입력 {size // 1024}KB · 모델 {model} · 비용 상한 ${budget}")
 
-    cmd = [ENV["CLAUDE_BIN"], "-p", "--setting-sources", "user", "--no-session-persistence",
-           "--output-format", "json", "--max-budget-usd", str(budget), "--model", model,
-           "--tools", "Read,Grep,Glob", "--json-schema", json.dumps(SCHEMA, ensure_ascii=False)]
-    try:
-        p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=ROOT)
-        res = json.loads(p.stdout) if p.stdout.strip() else {}
-    except (OSError, ValueError) as e:
-        p, res = None, {"_error": str(e)}
-    usage = res.get("usage") or {}
-    tok_in = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
-    tok_out = int(usage.get("output_tokens") or 0)
-    cost = res.get("total_cost_usd", "")
-    common = dict(at=at, kind=kind, model=model, sessions=len(files), input_bytes=size,
-                  input_tokens=tok_in, output_tokens=tok_out, cost=cost)
+        cmd = [ENV["CLAUDE_BIN"], "-p", "--setting-sources", "user", "--no-session-persistence",
+               "--output-format", "json", "--max-budget-usd", str(budget), "--model", model,
+               "--tools", "Read,Grep,Glob", "--json-schema", json.dumps(SCHEMA, ensure_ascii=False)]
+        try:
+            p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=ROOT)
+            res = json.loads(p.stdout) if p.stdout.strip() else {}
+        except (OSError, ValueError) as e:
+            p, res = None, {"_error": str(e)}
+        usage = res.get("usage") or {}
+        tok_in = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+        tok_out = int(usage.get("output_tokens") or 0)
+        cost = res.get("total_cost_usd", "")
+        common = dict(at=at, kind=kind, model=model, sessions=len(files), input_bytes=size,
+                      input_tokens=tok_in, output_tokens=tok_out, cost=cost)
 
-    if res.get("subtype") == "error_max_budget_usd":
-        log_run(result="비용 상한", **common)
-        print(f"비용 상한(${budget})에 걸렸다 — 쓴 비용 ${cost}. 후보를 쓰지 않고 마지막 분석 시각도 옮기지 않는다")
-        return 1
-    out = None if p is None or p.returncode != 0 or res.get("is_error") or "_error" in res else parse_output(res)
-    if out is None or not isinstance(out.get("candidates"), list):
-        log_run(result="실패", **common)
-        detail = res.get("_error") or res.get("subtype") or (p.stderr.strip()[:200] if p else "") or "결과 형식을 읽지 못함"
-        print(f"분석 실패 — {detail}. 마지막 분석 시각을 옮기지 않는다 (쓴 비용 ${cost or 0})")
-        return 1
+        if res.get("subtype") == "error_max_budget_usd":
+            log_run(result="비용 상한", **common)
+            print(f"비용 상한(${budget})에 걸렸다 — 쓴 비용 ${cost}. 후보를 쓰지 않고 마지막 분석 시각도 옮기지 않는다")
+            return 1
+        out = None if p is None or p.returncode != 0 or res.get("is_error") or "_error" in res else parse_output(res)
+        if out is None or not isinstance(out.get("candidates"), list):
+            log_run(result="실패", **common)
+            detail = res.get("_error") or res.get("subtype") or (p.stderr.strip()[:200] if p else "") or "결과 형식을 읽지 못함"
+            print(f"분석 실패 — {detail}. 마지막 분석 시각을 옮기지 않는다 (쓴 비용 ${cost or 0})")
+            return 1
 
     rows = ledger_rows()
     kept, dropped = [], []
     for c in out["candidates"]:
+        if CODEX:
+            for field in ("symptom", "action", "token_cost", "ledger_id"):
+                c[field] = " ".join(c[field].split())
         why = judge(c, digests, rows)
+        if why and CODEX:
+            why = " ".join(why.split())
         (dropped.append((c, why)) if why else kept.append(c))
 
+    if CODEX:
+        # 세션이 길어지거나 추출 방식이 바뀌어도 이미 검토 중인 근거를 보존한다.
+        for d in digests.values():
+            data = json.dumps(d, ensure_ascii=False, indent=1)
+            fingerprint = hashlib.sha256(data.encode()).hexdigest()
+            d["evidence_file"] = f"digests/{d['session']}-{fingerprint}.json"
+            codex["atomic_text"](Path(STORE) / d["evidence_file"], data)
+        codex["atomic_text"](Path(STORE) / "input.md", prompt)
+
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    run_id = uuid.uuid4().hex if CODEX else ""
     if trial:
         os.makedirs(os.path.join(STORE, "trials"), exist_ok=True)
         target = os.path.join(STORE, "trials", f"{datetime.datetime.now():%Y%m%d-%H%M%S}-{model}.md")
     else:
         target = os.path.join(STORE, "candidates.md")
     new_file = not os.path.isfile(target)
-    with open(target, "a", encoding="utf-8") as fh:
+    writer = io.StringIO() if CODEX else open(target, "a", encoding="utf-8")
+    with writer as fh:
+        if CODEX and not new_file:
+            fh.write(Path(target).read_text(encoding="utf-8"))
         if new_file:
             fh.write("# 검토할 회고 후보\n\n`review-harness-feedback` 스킬이 `### ` 후보를 하나씩 검토한다. 검토를 마친 후보는 이 파일에서 지운다.\n")
-        fh.write(f"\n## {stamp} {kind} 분석 — {model} · 세션 {len(files)}개 · 후보 {len(kept)}건 · 버림 {len(dropped)}건\n\n")
+        batch = f" · run {run_id}" if CODEX else ""
+        fh.write(f"\n## {stamp}{batch} {kind} 분석 — {model} · 세션 {len(files)}개 · 후보 {len(kept)}건 · 버림 {len(dropped)}건\n\n")
         reflected = [rid for rid, r in rows.items() if r["상태"].startswith("반영")]
         if reflected:
             hits = {c.get("ledger_id") for c in kept if c["kind"] == "update"}
@@ -429,7 +509,10 @@ def run(argv):
         for c, why in dropped:
             fh.write(f"- 버림: {str((c or {}).get('symptom', ''))[:80]} — {why}\n")
 
-    if not trial:
+        if CODEX:
+            codex["atomic_text"](target, fh.getvalue())
+
+    if not picked:
         # 다음 실행과 알림 훅은 이 파일보다 늦게 바뀐 기록을 센다. 분석 시작 시각에 맞춰, 분석하는 동안 바뀐 기록은 다음에 다시 본다
         with open(state, "w", encoding="utf-8") as fh:
             fh.write(at + "\n")
@@ -442,7 +525,10 @@ def run(argv):
                 fh.write("".join(q + "\n" for q in rest))
 
     log_run(result="성공", kept=len(kept), dropped=len(dropped), **common)
-    print(f"토큰 입력 {tok_in} / 출력 {tok_out} · 비용 ${cost}")
+    if not CODEX:
+        print(f"토큰 입력 {tok_in} / 출력 {tok_out} · 비용 ${cost}")
+    if CODEX:
+        print(f"검토할 실행 ID: {run_id}")
     print(f"후보 {len(kept)}건 · 버림 {len(dropped)}건 → {os.path.relpath(target, ROOT)}")
     for c, why in dropped:
         print(f"  버림: {str((c or {}).get('symptom', ''))[:60]} — {why}")
@@ -477,6 +563,14 @@ def main(argv):
         return 0
     if argv and argv[0] == "run":
         argv = argv[1:]
+    if CODEX:
+        os.makedirs(STORE, mode=0o700, exist_ok=True)
+        with open(os.path.join(STORE, "analysis.lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                return run(argv)
+            except (ValueError, OSError) as error:
+                print(f"분석 실패 — {error}", file=sys.stderr); return 1
     return run(argv)
 
 sys.exit(main(sys.argv[1:]))

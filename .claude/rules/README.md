@@ -70,6 +70,7 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
 │   ├── auto-correction-queue.sh      PostToolUse Write|Edit|MultiEdit|NotebookEdit — 정정 기억(type: feedback) 저장을 정정 대기열에 기록
 │   └── auto-correction-notice.sh     SessionStart — 마지막 회고 분석 뒤 세션·정정 기억·검토할 후보 수를 한 줄로 (셋 다 0이면 출력 없음) · Claude는 7일 지나면 분석을 뒤에서 띄움
 └── scripts/                          도구 — 스킬·에이전트 본문은 ${CLAUDE_PLUGIN_ROOT}/scripts/…로 부른다. 프로젝트 루트는 git 최상위(없으면 현재 폴더)
+    ├── publish-feedback.py           승인된 회고 diff 검증·커밋·푸시와 현재 호스트의 플러그인 갱신
     ├── dev.sh                        빌드·테스트·실행 엔진 (프로젝트 값은 dev.conf)
     ├── check-portability.sh          부품 계약 · 슬롯·구성 요소 목록 대조 · always-load 예산 (패턴 portability-patterns.txt)
     ├── check-doc-style.sh            문서 스타일 (패턴 doc-style-patterns.txt)

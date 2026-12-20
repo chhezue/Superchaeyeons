@@ -20,7 +20,7 @@ from pathlib import Path
 
 ENV = os.environ
 ROOT, STORE, TRANSCRIPTS, LEDGER = ENV["ROOT"], ENV["STORE"], ENV["TRANSCRIPTS"], ENV["LEDGER"]
-PROMPT = os.path.join(ENV["PLUGIN_ROOT"], "skills/review-harness-feedback/references/analyze.md")
+PROMPT = os.path.join(ENV["PLUGIN_ROOT"], "skills/retro/references/analyze.md")
 codex = runpy.run_path(os.path.join(ENV["PLUGIN_ROOT"], "scripts/codex-retro.py"))
 CAP = 500  # 메시지마다 바이트 상한 — 긴 붙여넣기 하나가 입력을 다 먹지 않게 (스펙 실험: 상한이 없으면 세션 10개에 166KB)
 
@@ -317,7 +317,7 @@ def run(argv):
         if not new_file:
             fh.write(Path(target).read_text(encoding="utf-8"))
         if new_file:
-            fh.write("# 검토할 회고 후보\n\n`review-harness-feedback` 스킬이 `### ` 후보를 하나씩 검토한다. 검토를 마친 후보는 이 파일에서 지운다.\n")
+            fh.write("# 검토할 회고 후보\n\n`retro` 스킬이 `### ` 후보를 하나씩 검토한다. 검토를 마친 후보는 이 파일에서 지운다.\n")
         batch = f" · run {run_id}"
         fh.write(f"\n## {stamp}{batch} {kind} 분석 — {model} · 세션 {len(files)}개 · 후보 {len(kept)}건 · 버림 {len(dropped)}건\n\n")
         reflected = [rid for rid, r in rows.items() if r["상태"].startswith("반영")]

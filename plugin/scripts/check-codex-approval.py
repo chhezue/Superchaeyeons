@@ -12,11 +12,9 @@ def report(decision, reason):
     return {'allow': 0, 'confirm': 3, 'deny': 2}[decision]
 
 
-def main():
-    plugin = Path(os.environ.get('PLUGIN_ROOT')
-                  or Path(__file__).resolve().parent.parent).resolve()
-    project = Path(os.environ.get('HARNESS_PROJECT_DIR') or os.getcwd()).resolve()
-    data = json.load(sys.stdin)
+def validate(data):
+    if not isinstance(data, dict):
+        raise ValueError('행동별 객체가 필요합니다')
     if data.get('tool_name') not in ('Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         raise ValueError('지원하는 공통 입력으로 제안 내용을 전달해야 합니다')
     tool, ti = data['tool_name'], data.get('tool_input')
@@ -39,24 +37,54 @@ def main():
             raise ValueError('모든 편집의 변경 전후 문자열이 필요합니다')
         if tool == 'NotebookEdit':
             raise ValueError('노트북 변경 내용은 명시적으로 확인해야 합니다')
-    env = dict(os.environ, HARNESS_PROJECT_DIR=str(project), PLUGIN_ROOT=str(plugin))
+
+
+def judge(data, plugin, project, env):
     result = subprocess.run(['/bin/bash', str(plugin / 'hooks/ask-approval.sh')],
                             input=json.dumps(data), capture_output=True, text=True,
                             cwd=project, env=env, timeout=600)
     if result.returncode:
         raise ValueError('공통 승인 판정 실행 실패')
     if not result.stdout.strip():
-        return report('allow', '')
+        return 'allow', ''
     value = json.loads(result.stdout)['hookSpecificOutput']
     decision = value['permissionDecision']
     if decision not in ('allow', 'ask', 'deny'):
         raise ValueError('알 수 없는 공통 승인 판정')
-    return report({'allow': 'allow', 'ask': 'confirm', 'deny': 'deny'}[decision],
-                  value.get('permissionDecisionReason', ''))
+    return {'allow': 'allow', 'ask': 'confirm', 'deny': 'deny'}[decision], value.get('permissionDecisionReason', '')
+
+
+def check(data):
+    # [1단계: 전체 입력 확인] 불완전한 묶음은 공통 판정기를 호출하기 전에 중단한다.
+    actions = data if isinstance(data, list) else [data]
+    if not actions:
+        raise ValueError('빈 검사 요청입니다')
+    for action in actions:
+        validate(action)
+
+    # [2단계: 행동별 판정] 파일과 설정이 바뀔 수 있어 호출 사이에 결과를 저장하지 않는다.
+    plugin = Path(os.environ.get('PLUGIN_ROOT')
+                  or Path(__file__).resolve().parent.parent).resolve()
+    project = Path(os.environ.get('HARNESS_PROJECT_DIR') or os.getcwd()).resolve()
+    env = dict(os.environ, HARNESS_PROJECT_DIR=str(project), PLUGIN_ROOT=str(plugin))
+    if not isinstance(data, list):
+        return report(*judge(data, plugin, project, env))
+    reasons = []
+    for index, action in enumerate(actions, 1):
+        decision, reason = judge(action, plugin, project, env)
+        if decision == 'deny':
+            return report('deny', f'{index}번 {reason}')
+        if decision == 'confirm':
+            reasons.append(f'{index}번 {reason}')
+    return report('confirm', '\n'.join(reasons)) if reasons else report('allow', '')
 
 
 if __name__ == '__main__':
+    payload = None
     try:
-        sys.exit(main())
+        payload = json.load(sys.stdin)
+        sys.exit(check(payload))
     except Exception as error:
-        sys.exit(report('confirm', '판정 불가 — ' + str(error).replace('\n', ' ')))
+        # 불완전한 묶음의 뒷부분에 차단 대상이 있을 수 있다.
+        decision = 'deny' if isinstance(payload, list) else 'confirm'
+        sys.exit(report(decision, '판정 불가 — ' + str(error).replace('\n', ' ')))

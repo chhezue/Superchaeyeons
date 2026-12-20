@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""init-harness가 승인받은 설치 설정을 계획·적용한다. 설치·신뢰·전역 설정을 조작하지 않는다."""
+"""setup이 승인받은 설치 설정을 계획·적용한다. 설치·신뢰·전역 설정을 조작하지 않는다."""
 import argparse
 import hashlib
 import json
@@ -64,7 +64,7 @@ def main():
         files.append({'path': rel, 'content': content, 'action': 'create' if old is None else 'update'})
 
     def skeleton():
-        lines = ['# init-harness 실측·승인 뒤 빈칸을 채운다. 공통 설정 원본은 이 파일 한 개다.']
+        lines = ['# setup 실측·승인 뒤 빈칸을 채운다. 공통 설정 원본은 이 파일 한 개다.']
         for line in (PLUGIN / 'scripts/harness-keys.txt').read_text().splitlines():
             if not line or line.startswith('#'):
                 continue
@@ -82,7 +82,7 @@ def main():
 
     try:
         for rel, body in (('.harness/harness.conf', skeleton()),
-                          ('scripts/dev.conf', (PLUGIN / 'skills/init-harness/references/dev.conf').read_text())):
+                          ('scripts/dev.conf', (PLUGIN / 'skills/setup/references/dev.conf').read_text())):
             if rel == 'scripts/dev.conf' and (override or dev_conf != rel):
                 continue
             if not safe(rel).exists():

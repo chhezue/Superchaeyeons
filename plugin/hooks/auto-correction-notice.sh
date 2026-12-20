@@ -34,11 +34,11 @@ else
 	line="[회고] 회고 분석을 한 번도 돌리지 않았다 — $counts"
 fi
 if [ "$candidates" != 0 ]; then
-	line="$line — review-harness-feedback 스킬로 검토"
-	hint="검토할 후보가 있으니 사용자에게 review-harness-feedback 스킬을 제안한다."
+	line="$line — retro 스킬로 검토"
+	hint="검토할 후보가 있으니 사용자에게 retro 스킬을 제안한다."
 else
-    line="$line — review-harness-feedback에서 회고 요청 (HARNESS_RUNTIME=codex)"
-    hint="사용자가 회고를 요청하면 review-harness-feedback으로 분석한다."
+    line="$line — retro에서 회고 요청 (HARNESS_RUNTIME=codex)"
+    hint="사용자가 회고를 요청하면 retro으로 분석한다."
 fi
 printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s %s"}}\n' "$line" "$line" "$hint"
 exit 0

@@ -16,8 +16,8 @@ import tempfile
 
 REPO = pathlib.Path(sys.argv[1])
 CHECKER = REPO / 'scripts/check-plugin.sh'
-SKILLS = ('init-harness', 'clarify-requirements', 'write-spec', 'test-first',
-          'refactor-safely', 'fix-bug', 'verify-work', 'review-harness-feedback')
+SKILLS = ('setup', 'clarify', 'propose', 'test-first',
+          'refactor', 'fix-bug', 'verify', 'retro')
 CLAUDE_PATHS = ('.claude-plugin/plugin.json', 'hooks/hooks.json')
 passed = failed = 0
 
@@ -32,7 +32,7 @@ def fixture(base):
     manifest = {'name': 'superchaeyeons', 'skills': './skills/',
                 'hooks': './hooks/codex.json'}
     handler = {'type': 'command',
-               'command': '"${PLUGIN_ROOT}/hooks/deny-codex-tool.sh"'}
+               'command': '"${PLUGIN_ROOT}/hooks/guard-tool-call.sh"'}
     hooks = {'hooks': {'PreToolUse': [{'matcher': 'apply_patch',
                                      'hooks': [handler]}]}}
     write_json(root / '.codex-plugin/plugin.json', manifest)
@@ -46,7 +46,7 @@ def fixture(base):
         path = root / 'skills' / name / 'SKILL.md'
         path.parent.mkdir(parents=True)
         path.write_text('---\nname: ' + name + '\ndescription: fixture\n---\n', encoding='utf-8')
-    for name in ('deny-codex-tool.sh', 'ask-approval.sh'):
+    for name in ('guard-tool-call.sh', 'ask-approval.sh'):
         path = root / 'hooks' / name
         path.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
         path.chmod(0o755)
@@ -92,6 +92,8 @@ def change_hooks(value):
 
 
 case('Claude ask 등록이 별도 파일에 있고 Codex가 8개 원본 스킬을 참조하면 통과한다', 0)
+case('이름이 폴더와 다른 스킬을 거절한다', 1,
+     lambda r, m, h, b: (r / 'skills/setup/SKILL.md').write_text('---\nname: unknown\n---\n'))
 case('Codex 매니페스트가 없으면 거절한다', 1,
      lambda r, m, h, b: (r / '.codex-plugin/plugin.json').unlink())
 case('Codex 매니페스트 JSON이 깨지면 거절한다', 1,
@@ -152,12 +154,12 @@ def ask_handler(hooks):
     return hooks
 
 
-case('Codex 전용 파일에서도 Claude ask-approval 훅을 직접 연결하면 거절한다', 1,
+case('Codex 전용 파일에서도 Claude check-approval-required 훅을 직접 연결하면 거절한다', 1,
      change_hooks(ask_handler))
 case('Codex 검사 대상 인자가 없으면 사용법 오류다', 2, args=['--codex'])
 case('Codex 검사 인자가 남으면 사용법 오류다', 2, args=['--codex', '/tmp', 'extra'])
 case('명령이 참조하는 훅 실행 파일이 없으면 거절한다', 1,
-     lambda r, m, h, b: (r / 'hooks/deny-codex-tool.sh').unlink())
+     lambda r, m, h, b: (r / 'hooks/guard-tool-call.sh').unlink())
 
 
 def command_outside(root, manifest, hooks, base):
@@ -168,6 +170,20 @@ def command_outside(root, manifest, hooks, base):
 
 
 case('명령이 참조하는 파일이 존재해도 플러그인 루트 밖이면 거절한다', 1, command_outside)
+
+
+def missing_component(root, manifest, hooks, base):
+    for part in ('execution-tracker', 'completion-check'):
+        module = root / 'hooks/lib' / (part + '.py')
+        module.parent.mkdir(exist_ok=True)
+        module.write_text('pass')
+    (root / 'hooks/codex-context.py').write_text('pass')
+    hooks['hooks']['PreToolUse'][0]['hooks'].append({
+        'type': 'command', 'command': 'python3 -I "${PLUGIN_ROOT}/hooks/codex-context.py" pre'})
+    write_json(root / 'hooks/codex.json', hooks)
+
+
+case('세션 이벤트의 내부 모듈이 누락되면 거절한다', 1, missing_component)
 
 
 def unregistered_python(root, manifest, hooks, base):

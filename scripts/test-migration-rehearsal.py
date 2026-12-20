@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-PROBE = Path(__file__).resolve().parents[1] / 'plugin/scripts/init-harness-probe.sh'
+PROBE = Path(__file__).resolve().parents[1] / 'plugin/scripts/setup-probe.sh'
 OLD = '.claude/skills/local-release/assets/spec.md'
 NEW = 'docs/templates/spec.md'
 HOOKS = 'team-git-hooks'

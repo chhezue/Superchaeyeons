@@ -5,7 +5,7 @@
 # 키 목록·이름·종류는 플러그인 scripts/harness-keys.txt가 SSOT다(slot·flag·info만 표에 넣는다. hook 키는 훅이 직접 읽는다).
 #
 # init 자동 시작: 설정 파일이 없거나 slot·flag 키가 빈칸({…} 한 쌍)이거나 빠졌으면 표 대신 "하네스 설정이 비어 있다"와
-# init-harness 제안을 넣고, 같은 알림을 systemMessage(사용자 화면)에도 낸다. 빈칸이면 어느 키인지 적는다.
+# setup 제안을 넣고, 같은 알림을 systemMessage(사용자 화면)에도 낸다. 빈칸이면 어느 키인지 적는다.
 # 서브에이전트: 에이전트 파일 머리에 omitStartupRules: true가 있는 플러그인 에이전트는 뺀다(auto-inject-rules.sh와 같다).
 # 막지 않는다 — 어떤 입력에도 exit 0. 입력을 해석하지 못하면 systemMessage만 낸다. bash 3.2 내장 기능만 쓴다.
 # Hook input: JSON with "hook_event_name", "agent_type"(SubagentStart) on stdin.
@@ -56,8 +56,8 @@ keys_file="$root/scripts/harness-keys.txt"
 proj="${HARNESS_PROJECT_DIR:-$PWD}"
 conf="$proj/.harness/harness.conf"
 if [ ! -e "$conf" ] && [ ! -L "$conf" ]; then conf="$proj/.claude/harness.conf"; fi
-hint="다른 작업 전에 사용자에게 init-harness 스킬로 하네스 설정(.harness/harness.conf)을 채우자고 제안하라."
-[ -f "$conf" ] || say "$EMPTY — .harness/harness.conf가 없다. init-harness로 채운다" "$EMPTY (.harness/harness.conf 없음). $hint"
+hint="다른 작업 전에 사용자에게 setup 스킬로 하네스 설정(.harness/harness.conf)을 채우자고 제안하라."
+[ -f "$conf" ] || say "$EMPTY — .harness/harness.conf가 없다. setup으로 채운다" "$EMPTY (.harness/harness.conf 없음). $hint"
 
 # 설정 읽기 — 키=값 줄만 값으로 본다(깨진 줄은 deny-* 훅이 막고, 여기서는 표에 넣지 않는다)
 keys=" "
@@ -100,7 +100,7 @@ while IFS=$'\t' read -r key kind label _; do
 	esac
 done <"$keys_file"
 
-[ -z "$blank" ] || say "$EMPTY — 빈칸:$blank. init-harness로 채운다" "$EMPTY (빈칸:$blank). $hint"
+[ -z "$blank" ] || say "$EMPTY — 빈칸:$blank. setup으로 채운다" "$EMPTY (빈칸:$blank). $hint"
 
 # dev.sh 선택 순서만 표시한다. 환경 변수 값과 설정 본문은 주입하지 않는다.
 if [ -n "${DEV_CONF:-}" ]; then dev='DEV_CONF'

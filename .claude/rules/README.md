@@ -8,41 +8,45 @@
 
 ```text
 plugin/                               배달물 — 붙인 프로젝트는 플러그인으로 받는다. Codex 마켓플레이스 등록은 .agents/plugins/marketplace.json
-├── .codex-plugin/plugin.json        매니페스트 — version 없음(커밋 SHA가 버전). scripts/check-plugin.sh가 검사
-├── rules/                            주입 훅이 넣는다 (훅 하나당 9,000자 이하, check-portability.sh)
-│   ├── core-stop-conditions.md       세션 시작·서브에이전트 — ⛔ STOP: 문서·구현 정합 · [미정] · 승인된 교체 범위 정리 · 현재동작 요약 갱신
-│   ├── core-approval-triggers.md     세션 시작·서브에이전트 — 통제/위임 영역 · 멈추는 신호 · 자동으로 하지 않는 것
-│   ├── core-task-steps.md            세션 시작·서브에이전트 — 요청 확인, 필요한 변경, 증거로 마무리
-│   ├── core-reporting.md             세션 시작·서브에이전트 — 사용자 보고 문체
-│   ├── core-code-comments.md         소스 파일을 다룰 때(paths:) — 주석 원칙
-│   ├── core-testing.md               테스트 파일을 다룰 때(paths:) — 테스트 원칙 S1~S8
-│   └── doc-writing.md                마크다운 편집 전 직접 확인, 패치 후 안내(paths:) — 문서 유형·구조·문장
+├── .codex-plugin/plugin.json         매니페스트 — version 없음(커밋 SHA가 버전). scripts/check-plugin.sh가 검사
+├── policies/                         주입 훅이 넣는다 (훅 하나당 9,000자 이하, check-portability.sh)
+│   ├── consistency.md                세션 시작·서브에이전트 — ⛔ STOP: 문서·구현 정합 · [미정] · 승인된 교체 범위 정리 · 현재동작 요약 갱신
+│   ├── approval.md                   세션 시작·서브에이전트 — 통제/위임 영역 · 멈추는 신호 · 자동으로 하지 않는 것
+│   ├── workflow.md                   세션 시작·서브에이전트 — 요청 확인, 필요한 변경, 증거로 마무리
+│   └── reporting.md                  세션 시작·서브에이전트 — 사용자 보고 문체
+├── guidelines/                       작업별 가이드
+│   ├── code-comments.md              소스 파일을 다룰 때(paths:) — 주석 원칙
+│   ├── testing.md                    테스트 파일을 다룰 때(paths:) — 테스트 원칙 S1~S8
+│   └── documentation.md              마크다운 편집 전 직접 확인, 패치 후 안내(paths:) — 문서 유형·구조·문장
 ├── skills/
-│   ├── init-harness/                 설치 — 실측 → 슬롯·플래그 제안 → 채움 (사용자 호출)
-│   ├── clarify-requirements/         승인 앞 — 구현 결과가 달라지는 요구사항 질문
-│   ├── write-spec/                   기능 — 스펙 → 승인. 범위를 다른 이슈로 미룰 때도
+│   ├── setup/                        설치 — 실측 → 슬롯·플래그 제안 → 채움 (사용자 호출)
+│   ├── clarify/                      승인 앞 — 구현 결과가 달라지는 요구사항 질문
+│   ├── propose/                      기능 — 스펙 → 승인. 범위를 다른 이슈로 미룰 때도
 │   ├── test-first/                   구현 — 승인된 테스트 먼저 지점 · 버그 재현 테스트
-│   ├── refactor-safely/              구조 개선 — 감사 → 승인 → 구현 → 기계 검증 (사용자 호출)
+│   ├── refactor/                     구조 개선 — 감사 → 승인 → 구현 → 기계 검증 (사용자 호출)
 │   ├── fix-bug/                      버그 — 재현 → 원인 분리 → 최소 수정
-│   ├── verify-work/                  변경 전 환경과 변경 후 증거 확인
-│   └── review-harness-feedback/      별도 요청 — 회고 분석이 낸 하네스 개선 후보를 사람과 검토해 장부에 (분석 지시문 references/analyze.md)
+│   ├── verify/                       변경 전 환경과 변경 후 증거 확인
+│   └── retro/                        별도 요청 — 회고 분석이 낸 하네스 개선 후보를 사람과 검토해 장부에 (분석 지시문 references/analyze.md)
 ├── agents/                           셋 다 omitStartupRules — 주입 규칙 없이 시작, 슬롯 값은 .harness/harness.conf를 읽는다
 │   ├── researcher.md                 근거 조사 — 외부 문서 조사, 결론·근거만 반환
 │   ├── test-writer.md                test-first 1단계 — 통제 영역 지점의 테스트를 스펙만 보고 작성 (Bash 없음)
 │   └── doc-reviewer.md               검증 — 문서 유형·구조·문장 리뷰 (advisory)
 ├── hooks/
 │   ├── codex.json                    세션과 도구 이벤트 등록
-│   ├── codex-context.py              설정·테스트 실행 증거·완료·회고 기록
+│   ├── codex-context.py               이벤트 분기와 공통 상태 경로
+│   ├── lib/session-context.py        세션 지시·프로젝트 설정·회고 알림
+│   ├── lib/execution-tracker.py      편집·포맷·실행 증거·회고 기록
+│   ├── lib/completion-check.py       종료 시 완료 주장과 검증 결과 대조
 │   ├── deny-codex-tool.py            Bash·apply_patch 입력 판정
-│   ├── deny-dangerous-bash.sh        위험 명령 차단
-│   ├── deny-out-of-scope-write.sh    범위와 하네스 보호
-│   ├── ask-approval.sh               승인 사전 검사 내부 판정기
-│   ├── auto-inject-rules.sh          공통 규칙
-│   ├── auto-inject-config.sh         초기 슬롯과 전체 설정 검증
-│   ├── auto-inject-path-rules.sh     파일별 규칙
-│   ├── auto-format.sh                자동 포맷
-│   ├── auto-correction-queue.sh      피드백 대기열
-│   └── auto-correction-notice.sh     회고 알림
+│   ├── deny-dangerous-bash.sh   위험 명령 차단
+│   ├── deny-out-of-scope-write.sh  범위와 하네스 보호
+│   ├── ask-approval.sh    승인 사전 검사 내부 판정기
+│   ├── auto-inject-rules.sh              공통 규칙
+│   ├── auto-inject-config.sh      초기 슬롯과 전체 설정 검증
+│   ├── auto-inject-path-rules.sh       파일별 규칙
+│   ├── auto-format.sh        자동 포맷
+│   ├── auto-correction-queue.sh     피드백 대기열
+│   └── auto-correction-notice.sh    회고 알림
 └── scripts/
     analyze-corrections.sh
     check-codex-approval.py
@@ -54,7 +58,7 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
     dev.sh
     doc-style-patterns.txt
     harness-keys.txt
-    init-harness-probe.sh
+    setup-probe.sh
     inspect-copied-harness.py
     portability-patterns.txt
     publish-feedback.py

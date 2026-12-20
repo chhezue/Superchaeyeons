@@ -20,8 +20,8 @@ import tempfile
 REPO = Path(sys.argv[1])
 TEST_CMD = 'scripts/dev.sh test'
 BASE_CONF = (REPO / 'scripts/hook-fixtures/conf/full.conf').read_text()
-CORE = ('core-approval-triggers', 'core-stop-conditions', 'core-task-steps', 'core-reporting')
-DOC_HEADING = next(line for line in (REPO / 'plugin/rules/doc-writing.md').read_text().splitlines()
+POLICIES = ('approval', 'consistency', 'workflow', 'reporting')
+DOC_HEADING = next(line for line in (REPO / 'plugin/guidelines/documentation.md').read_text().splitlines()
                    if line.startswith('# '))
 passed = failed = 0
 
@@ -105,7 +105,7 @@ class Fixture:
 
 def case(title, body, fresh=False):
     global passed, failed
-    with tempfile.TemporaryDirectory(prefix='codex-context-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='codex-events-') as tmp:
         fixture = Fixture(tmp, fresh=fresh)
         try:
             body(fixture)
@@ -122,7 +122,7 @@ def is_blocked(result):
 
 def engine_result(f, cmd, success):
     f.env.pop('DEV_CONF', None)
-    template = (REPO / 'plugin/skills/init-harness/references/dev.conf').read_text()
+    template = (REPO / 'plugin/skills/setup/references/dev.conf').read_text()
     values = {'TEST_CMD': cmd, 'TEST_REPORT': 'last-line', 'LOG_DIR': '.dev'}
     (f.root / 'dev.conf').write_text(''.join(
         key + '=' + values.get(key, '없음') + '\n' for key in re.findall(r'^(\w+)=', template, re.M)))
@@ -167,8 +167,8 @@ case('부분 검증 보고와 전체 성공 주장을 구분한다', partial_rep
 def rules(f):
     result = f.call('rules', {'hook_event_name': 'SessionStart', 'source': 'startup'})
     text = strings(result)
-    for name in CORE:
-        body = (REPO / 'plugin/rules' / (name + '.md')).read_text()
+    for name in POLICIES:
+        body = (REPO / 'plugin/policies' / (name + '.md')).read_text()
         require(body in text, '공통 규칙 원문이 빠짐: ' + name)
 
 
@@ -178,10 +178,10 @@ case('세션 시작이면 4개 공통 규칙 원문을 주입한다', rules)
 def missing_config(f):
     f.conf.unlink()
     result = f.call('config', {'hook_event_name': 'SessionStart', 'source': 'startup'})
-    require('init-harness' in strings(result), '설정 없을 때 초기화 안내가 없음')
+    require('setup' in strings(result), '설정 없을 때 초기화 안내가 없음')
 
 
-case('공통 설정이 없으면 init-harness를 안내한다', missing_config)
+case('공통 설정이 없으면 setup을 안내한다', missing_config)
 
 
 def configured(f):

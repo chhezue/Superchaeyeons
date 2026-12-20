@@ -5,8 +5,8 @@ judge_codex() {
  python3 -I - "$1" <<'CODEX_PY'
 import json, pathlib, re, sys
 
-SKILLS = ("init-harness", "clarify-requirements", "write-spec", "test-first",
-          "refactor-safely", "fix-bug", "verify-work", "review-harness-feedback")
+SKILLS = ("setup", "clarify", "propose", "test-first",
+          "refactor", "fix-bug", "verify", "retro")
 try:
     root = pathlib.Path(sys.argv[1]).resolve(strict=True)
 
@@ -31,6 +31,16 @@ try:
         skill = (skills / name / "SKILL.md").resolve(strict=True)
         if not skill.is_file() or not skill.is_relative_to(root):
             raise ValueError("스킬 원본이 없거나 루트 밖입니다: " + name)
+
+        header = skill.read_text().split("---", 2)
+        if len(header) < 3 or not re.search(r"^name: +" + re.escape(name) + r" *$", header[1], re.M):
+            raise ValueError("스킬 이름과 폴더가 다릅니다: " + name)
+    if (root / "hooks/codex-context.py").is_file():
+        for part in ("session-context", "execution-tracker", "completion-check"):
+            module = local_path("./hooks/lib/" + part + ".py")
+            if not module.is_file():
+                raise ValueError("이벤트 모듈이 없습니다: " + part)
+            compile(module.read_text(), str(module), "exec")
 
     paths = manifest["hooks"]
     paths = [paths] if isinstance(paths, str) else paths
@@ -61,7 +71,7 @@ try:
                     if handler.get("type") != "command" or not isinstance(command, str) or not command.strip():
                         raise ValueError("명령 핸들러가 필요합니다")
                     if "ask-approval.sh" in command:
-                        raise ValueError("Claude ask-approval 훅을 Codex에 연결할 수 없습니다")
+                        raise ValueError("Claude check-approval-required 훅을 Codex에 연결할 수 없습니다")
                     if "CLAUDE_PLUGIN_ROOT" in command:
                         raise ValueError("Codex 설치 경로를 사용해야 합니다")
                     for ref in re.findall(r"\$\{PLUGIN_ROOT\}/([^\s\"';]+)", command):

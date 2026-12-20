@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 문서 스타일 검사기 — `doc-writing.md`에서 패턴으로 잡히는 것만 exit code로 판정한다.
+# 문서 스타일 검사기 — `documentation.md`에서 패턴으로 잡히는 것만 exit code로 판정한다.
 #
 # 사용:
 #   plugin/scripts/check-doc-style.sh <file.md> [...]      # 지정한 마크다운 파일 검사
@@ -7,11 +7,11 @@
 #   plugin/scripts/check-doc-style.sh --staged             # git stage에 있는 *.md만
 #
 # 판정 (E = exit 1 · W = 경고만):
-#   E  H4(####) 이상 제목 — 문서를 나눌 신호            (doc-writing "한 문서는 하나의 주제")
-#   E  H1 바로 아래 개요 없음 — 곧바로 다음 제목이 옴     (doc-writing "H1 바로 아래에 개요")
+#   E  H4(####) 이상 제목 — 문서를 나눌 신호            (documentation "한 문서는 하나의 주제")
+#   E  H1 바로 아래 개요 없음 — 곧바로 다음 제목이 옴     (documentation "H1 바로 아래에 개요")
 #   E/W 문장 패턴 — plugin/scripts/doc-style-patterns.txt      (메타 담화·번역투·한자어·명사형)
-#   W  제목 30자 초과                                   (doc-writing "제목은 검색 가능하게")
-#   W  약어 첫 등장에 풀어쓰기 없음 (허용 목록 제외)     (doc-writing "용어를 일관되게")
+#   W  제목 30자 초과                                   (documentation "제목은 검색 가능하게")
+#   W  약어 첫 등장에 풀어쓰기 없음 (허용 목록 제외)     (documentation "용어를 일관되게")
 #   W  상대 링크가 가리키는 파일이 없음                  (doc-reviewer "근거·출처 없는 참조")
 #      없어진 파일로 안내하는 링크를 따라가면 규칙이 없고, 없으면 에이전트가 스스로 판단해 버린다.
 #      외부 URL·앵커·슬롯(`{{…}}`)이 든 경로는 대상이 아니다. 오탐이면 경고이므로 커밋을 막지 않는다.

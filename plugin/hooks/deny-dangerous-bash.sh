@@ -17,7 +17,7 @@
 
 # ---- 프로젝트 설정 .harness/harness.conf -------------------------------------------
 # 값은 훅 본문이 아니라 프로젝트 설정 파일에 있다 — 플러그인은 모든 프로젝트가 같은 훅 파일을 쓴다. 키·뜻은 플러그인
-# scripts/harness-keys.txt, 값 규칙은 skills/init-harness/references/harness-conf.md. 파일이 없으면(init 전) 가장 엄격한
+# scripts/harness-keys.txt, 값 규칙은 skills/setup/references/harness-conf.md. 파일이 없으면(init 전) 가장 엄격한
 # 기본값, 쓰는 키가 없으면 그 키만 기본값, 깨졌으면(키=값이 아닌 줄 · 쓰는 키가 빈칸 {…}이거나 허용 밖 값) conf_bad에 이유를 둔다.
 conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.harness/harness.conf"
 if [ ! -e "$conf_path" ] && [ ! -L "$conf_path" ]; then conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.claude/harness.conf"; fi
@@ -45,7 +45,7 @@ for k in BLOCK_FORCE_PUSH BLOCK_BULK_DELETE BLOCK_GIT_DISCARD BLOCK_CHECK_BYPASS
   conf_use "$k" 1 '^[01]$'
 done
 if [ -n "$conf_bad" ]; then
-  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 명령을 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 init-harness로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
+  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 명령을 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 setup으로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
   exit 2
 fi
 

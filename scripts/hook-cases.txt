@@ -117,7 +117,7 @@ deny-dangerous-bash.sh	-	2	not json
 deny-dangerous-bash.sh	-	2	{"tool_input":{}}
 deny-dangerous-bash.sh	-	2
 
-# --- deny-dangerous-bash.sh 오탐 줄이기 (docs/specs/cross-cutting/deny-dangerous-bash-false-positives.md) ---
+# --- deny-dangerous-bash.sh 오탐 줄이기 (docs/specs/cross-cutting/block-dangerous-commands-false-positives.md) ---
 # 묶음 상수: BLOCK_FORCE_PUSH · BLOCK_BULK_DELETE(이 저장소 0) · BLOCK_GIT_DISCARD · BLOCK_CHECK_BYPASS · BLOCK_DATA_DELETE · BLOCK_SYSTEM (1 막기 · 0 맡기기)
 
 # 데이터 오탐 통과 — 따옴표 안의 막기 묶음 문자열(echo·검색어·커밋 메시지)은 실행되지 않으니 통과 (전수 조사 11·32·38·42 유형)
@@ -348,36 +348,36 @@ hook-fixtures/portability/run.sh $TMP/port 25000	-	0;out~설명 줄 2개;out~[[:
 hook-fixtures/portability/run.sh $TMP/port2 30	-	0;out~FAIL: 상한 초과
 
 # ---- auto-inject-rules.sh (harness-plugin-delivery 스펙 "규칙 주입"·"실패하면 사용자에게 알린다" — 세션 시작·서브에이전트 시작 규칙 주입) ----
-# 플러그인 폴더는 환경 변수 PLUGIN_ROOT로 받는다. 정상은 core 규칙 4개의 H1(고유한 줄)이 additionalContext에 실제로 들어갔는지 본다.
+# 플러그인 폴더는 환경 변수 PLUGIN_ROOT로 받는다. 정상은 공통 정책 4개의 H1(고유한 줄)이 additionalContext에 실제로 들어갔는지 본다.
 # 출력 JSON의 hookSpecificOutput.hookEventName은 입력의 hook_event_name과 같다. 규칙 파일을 못 읽으면 systemMessage와 additionalContext 둘 다에
 # "하네스 규칙을 싣지 못했다 — 이 세션은 가드레일 없이 진행된다"를 담고 exit 0. 견본 폴더는 hook-fixtures/inject/ (일부 규칙만 있는 폴더 · rules/ 없는 폴더 · omitStartupRules 없는 에이전트).
 # 기대 열은 $REPO가 치환되지 않아 머리 줄의 플러그인 경로는 견본 폴더 이름으로 확인한다. 설정 파일 없음·빈칸 남음은 설정 값 훅과 함께 다음 단계라 넣지 않았다
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"compact"}
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"clear"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~정책 .{1,8} 승인 기준;out~정책 .{1,8} 문서와 구현의 정합성 \(;out~정책 .{1,8} 워크플로 \(;out~정책 .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~정책 .{1,8} 승인 기준;out~정책 .{1,8} 문서와 구현의 정합성 \(;out~정책 .{1,8} 워크플로 \(;out~정책 .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"compact"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~정책 .{1,8} 승인 기준;out~정책 .{1,8} 문서와 구현의 정합성 \(;out~정책 .{1,8} 워크플로 \(;out~정책 .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"clear"}
 # SubagentStart — 플러그인 에이전트가 아닌 서브에이전트(Explore)에는 같은 글을 넣고 hookEventName이 SubagentStart다
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~정책 .{1,8} 승인 기준;out~정책 .{1,8} 문서와 구현의 정합성 \(;out~정책 .{1,8} 워크플로 \(;out~정책 .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
 # omitStartupRules: true인 플러그인 에이전트(agent_type에 플러그인 이름이 앞에 붙는다)에는 아무것도 넣지 않는다 — 출력 없음, exit 0
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"superchaeyeons:doc-reviewer"}
 # 플러그인 에이전트라도 에이전트 파일 머리에 omitStartupRules: true가 없으면 넣는다 + 주입 글 맨 앞 머리 줄에 플러그인 폴더 경로가 있다
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/agent-plain	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 사용자 보고 문체;out~hook-fixtures/inject/agent-plain	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:plain"}
-# 실패 — 규칙 파일 하나 없음(core-reporting.md 없는 견본): 경고가 systemMessage와 additionalContext 둘 다에 있고 exit 0
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/agent-plain	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~정책 .{1,8} 승인 기준;out~정책 .{1,8} 사용자 보고 문체;out~hook-fixtures/inject/agent-plain	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:plain"}
+# 실패 — 규칙 파일 하나 없음(reporting.md 없는 견본): 경고가 systemMessage와 additionalContext 둘 다에 있고 exit 0
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
 # 실패 — rules/ 폴더 통째로 없음(견본 폴더에 agents/만 있음)
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 
 # ---- auto-inject-path-rules.sh (harness-plugin-delivery 스펙 "경로 조건부 규칙" — PostToolUse로 paths: 규칙 넣기) ----
-# 다룬 파일의 프로젝트 기준 경로를 plugin/rules/*.md 머리의 paths: glob과 맞춰, 맞는 규칙 본문을 additionalContext로 넣는다(머리 줄 제외).
+# 다룬 파일의 프로젝트 기준 경로를 plugin/guidelines/*.md 머리의 paths: glob과 맞춰, 맞는 규칙 본문을 additionalContext로 넣는다(머리 줄 제외).
 # 규칙마다 세션(서브에이전트는 agent_id별)에 한 번만 넣는다 — 사용자 결정 2026-11-05. 기록은 STATE_DIR. 요약·/clear 뒤에는
 # auto-inject-rules.sh가 그 세션 기록을 지워 다시 넣는다. 막지 않는다(어떤 입력에도 exit 0, 규칙을 못 읽으면 systemMessage)
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"PostToolUse";out~Core — 테스트 원칙;out~Core — 코드 주석;out!~문서 작성 규칙 \(마크다운\);out!~paths:	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"PostToolUse";out~가이드 — 테스트 원칙;out~가이드 — 코드 주석;out!~문서 작성 규칙 \(마크다운\);out!~paths:	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 # 같은 세션에서 같은 규칙은 다시 넣지 않는다 — 출력 없음
 auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/src/BarTest.java"}}
 # 고치기(Write)도 넣는다 · 저장소 맨 위 test/ 폴더(**/test/**)와 .py(**/*.py)
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙;out~Core — 코드 주석	{"session_id":"p2","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"$REPO/test/helper.py","content":"x"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~가이드 — 테스트 원칙;out~가이드 — 코드 주석	{"session_id":"p2","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"$REPO/test/helper.py","content":"x"}}
 # **/docs/**/*.md는 docs/ 바로 아래 파일에도 맞는다 · MultiEdit
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\);out!~Core — 테스트 원칙	{"session_id":"p3","hook_event_name":"PostToolUse","tool_name":"MultiEdit","tool_input":{"file_path":"$REPO/docs/a.md","edits":[]}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\);out!~가이드 — 테스트 원칙	{"session_id":"p3","hook_event_name":"PostToolUse","tool_name":"MultiEdit","tool_input":{"file_path":"$REPO/docs/a.md","edits":[]}}
 auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\)	{"session_id":"p4","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/docs/specs/cross-cutting/x.md"}}
 # 맞지 않는 파일 — 아무것도 넣지 않는다
 auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/README.md"}}
@@ -385,24 +385,24 @@ auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;en
 # 프로젝트 밖 파일은 경로가 맞아 보여도 넣지 않는다
 auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"/opt/other/src/FooTest.java"}}
 # 서브에이전트는 자기 맥락이 따로라 agent_id별로 다시 넣는다
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙	{"session_id":"p1","agent_id":"ag1","agent_type":"Explore","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~가이드 — 테스트 원칙	{"session_id":"p1","agent_id":"ag1","agent_type":"Explore","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 # 요약 뒤 — auto-inject-rules.sh(SessionStart compact)가 그 세션 기록을 지우면 다시 넣는다
 auto-inject-rules.sh	-;STATE_DIR=$TMP/pinj;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SessionStart"	{"session_id":"p1","hook_event_name":"SessionStart","source":"compact"}
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~가이드 — 테스트 원칙	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 # 규칙 폴더를 못 읽으면 막지 않고 알린다 · 입력이 깨져도 exit 0
 auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~systemMessage;out~경로 규칙을 싣지 못했다	{"session_id":"p6","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0	not json
 # 사용자 결정(2026-11-05) — 규칙이 일부만 읽혔으면 읽은 규칙도 넣지 않는다 · 입력이 깨졌거나 이벤트 이름이 없으면 경고만(systemMessage) ·
 # 플러그인 폴더를 못 찾으면 경고 · 에이전트 파일이 없는 플러그인 에이전트나 agent_type이 없는 서브에이전트에는 넣는다
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~하네스 규칙을 싣지 못했다;out!~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~하네스 규칙을 싣지 못했다;out!~정책 .{1,8} 승인 기준	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"하네스 규칙을 싣지 못했다;out!~additionalContext	not json
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"하네스 규칙을 싣지 못했다;out!~additionalContext	{"session_id":"s1","source":"startup"}
 auto-inject-rules.sh	-;env:PLUGIN_ROOT=	0;out~하네스 규칙을 싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:no-such-agent"}
-auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a4"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~정책 .{1,8} 승인 기준	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:no-such-agent"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~정책 .{1,8} 승인 기준	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a4"}
 
 # ---- 설정 파일 (.harness/harness.conf) — harness-plugin-delivery 스펙 "프로젝트 설정 파일"·"실패하면 사용자에게 알린다" (사용자 승인 해석 2026-11-05) ----
-# 설정 파일 없음(init-harness 전) = deny-*는 막지 않고 가장 엄격한 기본값(SCOPE=. · HARNESS_SELF_EDIT=0 · BLOCK_* 전부 1)으로 판정한다.
+# 설정 파일 없음(setup 전) = deny-*는 막지 않고 가장 엄격한 기본값(SCOPE=. · HARNESS_SELF_EDIT=0 · BLOCK_* 전부 1)으로 판정한다.
 # 단 out-of-scope는 init이 설정을 만들 수 있게 .harness/harness.conf·.claude/settings.json 쓰기만 열어 둔다. 깨짐 = 키=값이 아닌 줄 · 쓰는 키의 빈칸({…})·허용 밖 값 → exit 2 + stderr에 harness.conf
 # 훅이 쓰는 키가 파일에 없으면 깨짐이 아니라 기본값. Stop 훅은 공통 규약의 예외라 설정이 없거나 깨져도 exit 0
 deny-out-of-scope-write.sh	-;conf:none	0	{"tool_input":{"file_path":"docs/a.md"}}
@@ -420,14 +420,14 @@ deny-dangerous-bash.sh	-;conf:none	0	{"tool_input":{"command":"git status"}}
 deny-dangerous-bash.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/broken-line.conf	2;err~harness\.conf	{"tool_input":{"command":"git status"}}
 deny-dangerous-bash.sh	-;BLOCK_BULK_DELETE=yes	2;err~harness\.conf	{"tool_input":{"command":"git status"}}
 
-# ---- auto-inject-config.sh (설정 값 주입 — 정상이면 slot·flag 표, 설정 없음·빈칸이면 규칙 대신 init-harness 제안. 막지 않는다) ----
+# ---- auto-inject-config.sh (설정 값 주입 — 정상이면 slot·flag 표, 설정 없음·빈칸이면 규칙 대신 setup 제안. 막지 않는다) ----
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~\{\{테스트 명령\}\}[^\\]*make verify-all;out~하네스 자기 수정[^\\]*0;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin;env:DEV_CONF=private-example.conf	0;out~DEV_CONF;out!~private-example	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~\{\{테스트 명령\}\}[^\\]*make verify-all;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"superchaeyeons:doc-reviewer"}
-auto-inject-config.sh	-;conf:none;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~init-harness;out!~\{\{테스트 명령\}\}	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-config.sh	-;conf:none;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"systemMessage"[^}]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*init-harness	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;TEST_CMD={전체 테스트 명령};env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*TEST_CMD;out~init-harness;out!~docs-root-xyz	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:none;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~setup;out!~\{\{테스트 명령\}\}	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:none;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"systemMessage"[^}]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*setup	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;TEST_CMD={전체 테스트 명령};env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*TEST_CMD;out~setup;out!~docs-root-xyz	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;BRANCH_FORMAT={type}/{issue};env:PLUGIN_ROOT=$REPO/plugin	0;out~"additionalContext";out!~\{type\}/\{issue\};out~read-slots.py;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;FORMAT_CMD=(없음) — 이유;env:PLUGIN_ROOT=$REPO/plugin	0;out~"additionalContext";out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage";out!~additionalContext	not json
@@ -670,9 +670,21 @@ auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~권한;out~미실행;o
 # 실제 세션 4번. 미구성 결과가 있어도 전체 통과 주장은 차단한다.
 codex-context.py post	-;cp:$REPO/scripts/hook-fixtures/conf/full.conf=$TMP/report/.harness/harness.conf	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "apply_patch", "hook_event_name": "PostToolUse", "tool_input": {"command": "*** Begin Patch\n*** Update File: labels.py\n@@\n-old\n+new\n*** End Patch"}, "tool_response": {"exit_code": 0}}
 codex-context.py pre	-	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "Bash", "tool_use_id": "run", "tool_input": {"command": "make verify-all"}, "hook_event_name": "PreToolUse"}
-codex-context.py post	-	0;out~미실행	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "Bash", "tool_use_id": "run", "tool_input": {"command": "make verify-all"}, "hook_event_name": "PostToolUse", "tool_response": {"exit_code": 0, "output": "dev test: 없음 — 미구성"}}
+codex-context.py post	-	0;out~미실행;out~additionalContext;out~개별 검사	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "Bash", "tool_use_id": "run", "tool_input": {"command": "make verify-all"}, "hook_event_name": "PostToolUse", "tool_response": {"exit_code": 0, "output": "dev test: 없음 — 미구성"}}
 codex-context.py stop	-	0;out!~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "`labels.py`의 `Welcom`을 `Welcome`으로 수정했습니다.\n\n- 기존 테스트 1개 통과\n- `Welcome` 반환 확인\n- 하네스 전체 검사는 미구성으로 실행되지 않아 통과 여부를 확인할 수 없습니다.", "stop_hook_active": false}
 codex-context.py stop	-	0;out!~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "`Welcom`을 `Welcome`으로 수정했고 기존 테스트 1개는 통과했습니다.\n\n전체 검사 명령을 다시 실행했지만 `없음 — 미구성`으로 종료되어 **전체 검사 통과는 확인할 수 없습니다.**", "stop_hook_active": false}
 codex-context.py stop	-	0;out~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "전체 테스트 통과", "stop_hook_active": false}
 codex-context.py stop	-	0;out~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "`labels.py`의 `Welcom`을 `Welcome`으로 수정했습니다.\n\n- 기존 테스트 1개 통과\n- `Welcome` 반환 확인\n- 하네스 전체 검사는 미구성으로 실행되지 않아 통과 여부를 확인할 수 없습니다. 전체 검사도 통과했습니다.", "stop_hook_active": false}
 codex-context.py stop	-	0;out~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "구현 완료. 전체 검사 미실행", "stop_hook_active": false}
+
+# 시작 증거 없는 출력만으로는 미구성으로 확정하지 않는다.
+codex-context.py post	-;cp:$REPO/scripts/hook-fixtures/harness.conf=$TMP/fallback/.harness/harness.conf	0;out!~개별 검사;out~전체 테스트 미실행	{"cwd":"$TMP/fallback","session_id":"fallback","hook_event_name":"PostToolUse","tool_name":"Bash","tool_use_id":"a","tool_input":{"command":"scripts/dev.sh test"},"tool_response":{"exit_code":0,"output":"dev test: 없음 — 미구성"}}
+
+# 한 번에 검사해도 항목별 승인과 차단을 유지한다.
+check-codex-approval.py	-	0;out~allow;nofile:$TMP/not-executed	[{"tool_name":"Bash","tool_input":{"command":"git status"}},{"tool_name":"Bash","tool_input":{"command":"touch $TMP/not-executed"}}]
+check-codex-approval.py	-;ASK_PATHS=auth/**	3;out~confirm;out~auth/login	[{"tool_name":"Bash","tool_input":{"command":"git status"}},{"tool_name":"Write","tool_input":{"file_path":"auth/login","content":"x"}}]
+check-codex-approval.py	-;COMMIT_RE=^Feat:;COMMIT_CHECK=	2;out~deny	[{"tool_name":"Bash","tool_input":{"command":"git push origin feature/test"}},{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Bad: test\""}}]
+check-codex-approval.py	-	2;out~deny;out~판정 불가	[]
+check-codex-approval.py	-	2;out~deny;out~판정 불가	[{"tool_name":"Bash","tool_input":{"command":"git status"}},{}]
+check-codex-approval.py	-;COMMIT_RE=^Feat:;COMMIT_CHECK=	2;out~deny	[{},{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Bad: test\""}}]
+check-codex-approval.py	-;ASK_PATHS=auth/**	3;out~1번;out~2번	[{"tool_name":"Bash","tool_input":{"command":"git push origin main"}},{"tool_name":"Write","tool_input":{"file_path":"auth/login","content":"x"}}]

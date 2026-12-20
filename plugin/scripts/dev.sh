@@ -7,8 +7,8 @@
 #   plugin/scripts/dev.sh build | test [인자…] | fmt | deps | start | stop | status | logs [N]
 #   DEV_CONF=<경로> plugin/scripts/dev.sh …      # 다른 설정 파일 (scripts/test-dev.sh가 쓴다)
 #
-# 설정 파일은 프로젝트에서 DEV_CONF → 저장소 루트 dev.conf → scripts/dev.conf 순으로 찾는다. scripts/dev.conf는 init-harness가
-# 골격(skills/init-harness/references/dev.conf)을 복사해 채운다. 하네스 원본처럼 루트에 둘 이유가 있는 저장소만 루트 dev.conf를 둔다.
+# 설정 파일은 프로젝트에서 DEV_CONF → 저장소 루트 dev.conf → scripts/dev.conf 순으로 찾는다. scripts/dev.conf는 setup이
+# 골격(skills/setup/references/dev.conf)을 복사해 채운다. 하네스 원본처럼 루트에 둘 이유가 있는 저장소만 루트 dev.conf를 둔다.
 #
 # 종료 코드: 0 성공(값이 "없음"인 동사 포함) · 1 실패 · 2 환경 없음(설정 파일·키 · 컨테이너 런타임 · 포트 점유 · 위험 명령 차단)
 #

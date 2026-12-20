@@ -141,7 +141,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error('--repeats는 1 이상이어야 합니다')
-    variants = [('before', args.before.read_text()), ('after', (ROOT / 'plugin/rules/core-task-steps.md').read_text())]
+    variants = [('before', args.before.read_text()), ('after', (ROOT / 'plugin/policies/workflow.md').read_text())]
     for repeat in range(args.repeats):
         for task in args.tasks:
             for variant, rules in (variants if repeat % 2 == 0 else reversed(variants)):

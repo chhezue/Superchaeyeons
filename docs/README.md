@@ -17,9 +17,9 @@
 
 ## 프로젝트별 문서 경로
 
-이 저장소의 `{{아키텍처 개요}}`와 `{{현재동작 요약}}`은 모두 [하네스 동작 문서](harness/README.md)를 가리킨다. `{{스키마 SSOT}}`·`{{API 응답 규격}}`·`{{API 문서}}`·`{{배포 SSOT}}`는 프로젝트마다 위치가 갈려서 골격을 만들지 않았다. 파일을 만든 뒤 [`.claude/harness.conf`](../.claude/harness.conf)에 경로를 적는다.
+이 저장소의 `{{아키텍처 개요}}`와 `{{현재동작 요약}}`은 모두 [하네스 동작 문서](harness/README.md)를 가리킨다. `{{스키마 SSOT}}`·`{{API 응답 규격}}`·`{{API 문서}}`·`{{배포 SSOT}}`는 프로젝트마다 위치가 갈려서 골격을 만들지 않았다. 파일을 만든 뒤 [`.harness/harness.conf`](../.harness/harness.conf)에 경로를 적는다.
 
 ## 시작하기
 
-1. `init-harness` 스킬을 돌린다 — 저장소를 실측해 [`.claude/harness.conf`](../.claude/harness.conf)의 축·슬롯·능력 플래그를 제안하고, 승인 후 채운다. 트래커 안내·`dev.conf` 채움과 `AGENTS.md` 채움도 이 단계에서 한다
+1. `setup` 스킬을 돌린다 — 저장소를 실측해 [`.harness/harness.conf`](../.harness/harness.conf)의 축·슬롯·능력 플래그를 제안하고, 승인 후 채운다. 트래커 안내·`dev.conf` 채움과 `AGENTS.md` 채움도 이 단계에서 한다
 2. 새 문서를 만들 때는 [`templates/README.md`](templates/README.md) 산출물 등록부에서 유형과 저장 경로를 먼저 찾는다

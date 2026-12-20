@@ -3,12 +3,12 @@
 {한 줄 설명}. AI 에이전트가 작업할 때 참고하는 프로젝트 지도입니다.
 
 > **이 파일은 템플릿입니다.** `AGENTS.md`로 복사한 뒤 `{...}` 자리를 채우고 이 인용문을 지우세요.
-> 함께 채울 것: [`.claude/harness.conf`](.claude/harness.conf) (축·슬롯·능력 플래그·훅 판정 값 — "하네스 자기 수정"은 0이 기본).
-> 이 파일에는 **이 프로젝트에만 있는 사실**만 적는다. 작업 순서·멈추는 조건·커밋 규율은 `.claude/rules/`가 이미 매 세션 싣기 때문에 여기 다시 적으면 같은 내용이 두 번 실린다.
+> 함께 채울 것: [`.harness/harness.conf`](.harness/harness.conf) (축·슬롯·능력 플래그·훅 판정 값 — "하네스 자기 수정"은 0이 기본).
+> 이 파일에는 **이 프로젝트에만 있는 사실**만 적는다. 작업 순서·멈추는 조건·커밋 규율은 플러그인의 `policies/`가 이미 매 세션 싣기 때문에 여기 다시 적으면 같은 내용이 두 번 실린다.
 
 ## How We Build
 
-**계획 축**은 `{{우선순위 SSOT}}`, **기획**은 `{{제품 범위}}`, **기능 설계**는 `{{스펙 저장소}}`, **아키텍처 선택**은 `{{결정 기록}}`에 둡니다. 작업 순서는 플러그인의 `rules/core-task-steps.md`, 멈추는 조건은 `core-stop-conditions.md`·`core-approval-triggers.md`가 정합니다.
+**계획 축**은 `{{우선순위 SSOT}}`, **기획**은 `{{제품 범위}}`, **기능 설계**는 `{{스펙 저장소}}`, **아키텍처 선택**은 `{{결정 기록}}`에 둡니다. 작업 순서는 플러그인의 `policies/workflow.md`, 멈추는 조건은 `policies/consistency.md`·`policies/approval.md`가 정합니다.
 
 ## Tech Stack
 
@@ -34,10 +34,10 @@
 | `{소스 루트}` | 애플리케이션·도메인 코드 |
 | `{설정 루트}` | 환경별 설정 |
 | `{테스트 루트}` | 단위·통합 테스트 |
-| [`.claude/harness.conf`](.claude/harness.conf) | **슬롯 SSOT** — 규칙이 부르는 역할 → 실제 경로 |
+| [`.harness/harness.conf`](.harness/harness.conf) | **슬롯 SSOT** — 규칙이 부르는 역할 → 실제 경로 |
 | `{{문서 루트}}/README.md` | **문서 SSOT** |
 | [`.claude/rules/README.md`](.claude/rules/README.md) | 규칙·스킬·에이전트·훅 목록 |
-| `{{Git 컨벤션 SSOT}}` | **Git SSOT** — 브랜치·커밋·PR (없으면 `core-task-steps.md` G2·G4) |
+| `{{Git 컨벤션 SSOT}}` | **Git SSOT** — 브랜치·커밋·PR (없으면 `policies/workflow.md` 승인과 보고) |
 
 ## Product Context
 

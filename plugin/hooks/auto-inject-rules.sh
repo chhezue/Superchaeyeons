@@ -1,5 +1,5 @@
 #!/bin/bash
-# core 규칙 주입 — 세션 시작(시작·/clear·요약 뒤)과 서브에이전트 시작에 core 규칙 4개를 additionalContext로 넣는다.
+# 공통 정책 주입 — 세션 시작(시작·/clear·요약 뒤)과 서브에이전트 시작에 공통 정책 4개를 additionalContext로 넣는다.
 # (harness-plugin-delivery 스펙 "규칙 주입"). 훅 하나의 출력은 1만 자에서 잘린다 — check-portability.sh가 9,000자 이하를 확인한다.
 #
 # 머리 줄: 플러그인 폴더의 실제 경로를 알린다. Bash 도구에는 PLUGIN_ROOT가 없어 규칙·스킬의 scripts/…를 부를 경로를 모른다.
@@ -12,7 +12,7 @@
 # 세션마다 도는 훅이라 bash 3.2 내장 기능만 쓴다(macOS 기본 bash는 3.2 — bash 4·5 기능은 조용히 빈 값이 된다).
 # Hook input: JSON with "hook_event_name", "session_id", "source"(SessionStart), "agent_type"(SubagentStart) on stdin.
 STATE_DIR="${TMPDIR:-/tmp}/superchaeyeons-inject"
-RULES="core-approval-triggers core-stop-conditions core-task-steps core-reporting"
+RULES="approval consistency workflow reporting"
 WARN="하네스 규칙을 싣지 못했다 — 이 세션은 가드레일 없이 진행된다"
 
 event=""
@@ -76,10 +76,10 @@ fi
 
 text="[하네스 규칙 — superchaeyeons 플러그인. 규칙·스킬이 말하는 scripts/…(dev.sh·검사기·도구)는 플러그인 폴더 ${root}/scripts에 있다. Bash로 부를 때는 이 절대 경로를 쓴다]"
 for r in $RULES; do
-	f="$root/rules/$r.md"
-	[ -f "$f" ] || fail "rules/$r.md 없음"
+	f="$root/policies/$r.md"
+	[ -f "$f" ] || fail "policies/$r.md 없음"
 	body=""; IFS= read -r -d '' body <"$f" || :
-	[ -n "$body" ] || fail "rules/$r.md를 읽지 못했다"
+	[ -n "$body" ] || fail "policies/$r.md를 읽지 못했다"
 	text="$text$nl$nl$body"
 done
 

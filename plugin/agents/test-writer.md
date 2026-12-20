@@ -1,6 +1,6 @@
 ---
 name: test-writer
-description: 통제 영역(core-approval-triggers.md §1)에 닿는 테스트 먼저 지점의 실패하는 테스트를, 구현 계획 없이 스펙 문장(버그는 기대 동작과 재현 스텝)만 보고 쓴다. test-first 스킬 1단계가 부른다. 구현은 쓰지 않는다.
+description: 통제 영역(approval.md §1)에 닿는 테스트 먼저 지점의 실패하는 테스트를, 구현 계획 없이 스펙 문장(버그는 기대 동작과 재현 스텝)만 보고 쓴다. test-first 스킬 1단계가 부른다. 구현은 쓰지 않는다.
 omitStartupRules: true
 ---
 
@@ -22,7 +22,7 @@ omitStartupRules: true
 
 시작할 때 반드시 읽는다. 거기 없는 취향을 임의로 더하지 않는다.
 
-- `${PLUGIN_ROOT}/rules/core-testing.md` — 무엇을 확인하는 테스트인가 (S1~S8)
+- `${PLUGIN_ROOT}/guidelines/testing.md` — 무엇을 확인하는 테스트인가 (S1~S8)
 - 호출자가 넘긴 프로젝트 테스트 관례(있으면) — 이름 표기·단언 방식·가짜 대역 도구·파일 위치
 - 같은 위치의 기존 테스트 파일 1~2개 — 형식을 맞추는 견본 (없으면 생략)
 

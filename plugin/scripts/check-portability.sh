@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 부품 계약 검사기 — core 규칙에 프로젝트 고유 사실이 없는지, always-load 규칙이 토큰 예산 안인지 판정한다.
+# 부품 계약 검사기 — 공통 정책에 프로젝트 고유 사실이 없는지, always-load 규칙이 토큰 예산 안인지 판정한다.
 #
 # 사용:
 #   plugin/scripts/check-portability.sh                 # 배달물 전체(.claude/ 규칙·스킬·에이전트·훅·settings, git 훅, dev.sh 엔진, 견본) 검사 + 예산 판정 (기본)
@@ -33,8 +33,8 @@ skip="${PORTABILITY_SKIP:-}"
 # 래칫: 실측 합계를 상한으로 못 박아 늘어나는 커밋은 막고, 줄이는 작업은 이 값을 낮추며 진행한다. 이유 없이 올리지 않는다.
 # 이력: 2026-09-06 65,000B(P6 실측 63,096B) → 같은 날 토큰 최적화(라우터 통합·요약 표 제거·priority 절 local화) 뒤 52,000B
 #       → 2026-10-05 경량화 감사(규칙 3개 통합·워크플로 규모 단계·유지보수 열 삭제, 실측 27,341B) 뒤 28,000B
-#       → 2026-10-27 G4 상세를 verify-work로·map 설명을 rules/README.md로·guardrails 예시 축소(실측 24,460B) 뒤 25,000B
-#       → 2026-11-05 core 규칙 4개를 플러그인 주입 훅으로 옮김(실측 9,048B — 규칙은 아래 주입 글 길이 검사가 맡는다) 뒤 9,100B
+#       → 2026-10-27 G4 상세를 verify로·map 설명을 rules/README.md로·guardrails 예시 축소(실측 24,460B) 뒤 25,000B
+#       → 2026-11-05 공통 정책 4개를 플러그인 주입 훅으로 옮김(실측 9,048B — 규칙은 아래 주입 글 길이 검사가 맡는다) 뒤 9,100B
 #       → 같은 날 harness-map.md를 .harness/harness.conf(설정 값 주입 훅)로 바꿈(실측 5,668B) 뒤 5,700B.
 budget_bytes="${PORTABILITY_BUDGET_BYTES:-5700}"
 # 주입 훅 하나가 넣는 글의 상한(글자 수). 훅 출력은 1만 자에서 잘리고 넘으면 앞 2,000자만 남는다.
@@ -92,14 +92,14 @@ elif [ -z "$self_edit" ]; then
 	echo "경고: .harness/harness.conf에서 HARNESS_SELF_EDIT를 읽지 못해 원본 저장소로 보고 CONTRIBUTING까지 검사합니다" >&2
 fi
 targets=""
-for f in plugin/rules/core-*.md; do
+for f in plugin/policies/*.md plugin/guidelines/*.md; do
 	[ -f "$f" ] && targets="$targets $f"
 done
 if [ "$scope" = "all" ]; then
-	for f in plugin/rules/*.md .claude/rules/*.md plugin/skills/*/SKILL.md plugin/skills/*/references/*.md plugin/skills/*/references/*.conf plugin/agents/*.md plugin/hooks/*.sh plugin/hooks/codex.json plugin/.codex-plugin/plugin.json plugin/scripts/dev.sh AGENTS.template.md .github/CONTRIBUTING.md; do
+	for f in .claude/rules/*.md plugin/skills/*/SKILL.md plugin/skills/*/references/*.md plugin/skills/*/references/*.conf plugin/agents/*.md plugin/hooks/*.sh plugin/hooks/codex.json plugin/.codex-plugin/plugin.json plugin/scripts/dev.sh AGENTS.template.md .github/CONTRIBUTING.md; do
 		[ -f "$f" ] || continue
 		case "$f" in
-		plugin/rules/core-*.md | .claude/*/local-*) continue ;;
+		.claude/*/local-*) continue ;;
 		.github/CONTRIBUTING.md) [ "$adopted" = 1 ] && continue ;;
 		esac
 		targets="$targets $f"
@@ -110,7 +110,7 @@ elif [ "$scope" != "core" ]; then
 fi
 
 if [ -z "$targets" ]; then
-	echo "FAIL: 검사할 plugin/rules/core-*.md 가 없습니다" >&2
+	echo "FAIL: 검사할 plugin/policies/*.md plugin/guidelines/*.md 가 없습니다" >&2
 	exit 2
 fi
 
@@ -143,7 +143,7 @@ violations="$(
 )"
 
 # ---- 3. always-load 토큰 예산 · 주입 글 길이 ------------------------------------
-# core 규칙은 플러그인 주입 훅이 넣으므로 예산이 둘로 나뉜다 (harness-plugin-delivery 스펙).
+# 공통 정책은 플러그인 주입 훅이 넣으므로 예산이 둘로 나뉜다 (harness-plugin-delivery 스펙).
 #   주입 글 — 훅 하나가 넣는 글이 INJECT_LIMIT자(9,000) 이하. 훅 출력은 1만 자에서 잘리므로 여유를 둔다. 아래 3c
 # Codex가 읽는 프로젝트 지침과 역할·스킬 설명의 정적 예산. 실제 시작 훅은 별도로 측정한다.
 always_files=""
@@ -186,7 +186,7 @@ def run(hook, payload):
     return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
 try:
     ctx = run("auto-inject-rules.sh", {"session_id": "portability", "hook_event_name": "SessionStart", "source": "startup"})
-    print(f"{len(ctx)}\tauto-inject-rules.sh — core 규칙")
+    print(f"{len(ctx)}\tauto-inject-rules.sh — 공통 정책")
 except Exception as e:
     print(f"ERR\tauto-inject-rules.sh 출력을 재지 못함 ({type(e).__name__}: {e})")
 # 설정 값 표 — 이 프로젝트 설정으로 잰다. 설정이 없으면 init 안내 한 줄이라 짧다
@@ -195,7 +195,7 @@ try:
     print(f"{len(ctx)}\tauto-inject-config.sh — 설정 값 표")
 except Exception as e:
     print(f"ERR\tauto-inject-config.sh 출력을 재지 못함 ({type(e).__name__}: {e})")
-for i, p in enumerate(sorted(glob.glob(os.path.join(root, "rules", "*.md")))):
+for i, p in enumerate(sorted(glob.glob(os.path.join(root, "guidelines", "*.md")))):
     m = re.match(r"---\n(.*?)\n---\n", open(p, encoding="utf-8").read(), re.S)
     globs = re.findall(r'^\s*-\s*"([^"]+)"', m.group(1), re.M) if m and "paths:" in m.group(1) else []
     if not globs:
@@ -231,7 +231,7 @@ def files(patterns):
     return seen
 def is_local(f):
     return os.path.basename(f).startswith("local-")
-harness_files = [f for f in files(["plugin/rules/*.md", ".claude/rules/*.md", "plugin/skills/*/SKILL.md", "plugin/skills/*/references/*.md",
+harness_files = [f for f in files(["plugin/policies/*.md", "plugin/guidelines/*.md", ".claude/rules/*.md", "plugin/skills/*/SKILL.md", "plugin/skills/*/references/*.md",
                                    "plugin/agents/*.md", "plugin/hooks/*.sh", "AGENTS.template.md",
                                    "docs/templates/*.md"])
                  if not (f.startswith(".claude/") and is_local(f))]
@@ -250,14 +250,14 @@ for f in [f for f in harness_files if not f.startswith("examples/")] + contribut
 for slot in sorted(set(used) - defined - META):
     out.append(f"S\t{used[slot]}\t{slot}\tharness-keys.txt에 없는 슬롯을 쓴다 — 키를 추가하거나 기존 슬롯으로")
 for slot in sorted(defined - set(used)):
-    out.append(f"S\tplugin/scripts/harness-keys.txt\t{slot}\t배달물 어디에서도 쓰지 않는 슬롯 — 지운다 (init-harness references/harness-conf.md 규칙 3)")
+    out.append(f"S\tplugin/scripts/harness-keys.txt\t{slot}\t배달물 어디에서도 쓰지 않는 슬롯 — 지운다 (setup references/harness-conf.md 규칙 3)")
 # --- I: 구성 요소 목록 ---
 readme = open(".claude/rules/README.md", encoding="utf-8").read()
 # 배달 구성 요소는 plugin/, 프로젝트 층(local-*)은 .claude/에 있다
 skills = {os.path.basename(os.path.dirname(p)) for d in ("plugin", ".agents") for p in glob.glob(d + "/skills/*/SKILL.md")}
 agents_all = {os.path.basename(p)[:-3] for d in ("plugin", ".claude") for p in glob.glob(d + "/agents/*.md")}
-hooks_all = {os.path.basename(p) for p in glob.glob("plugin/hooks/*.sh") + glob.glob("plugin/hooks/*.py")}
-rules_all = {os.path.basename(p) for d in ("plugin", ".claude") for p in glob.glob(d + "/rules/*.md")}
+hooks_all = {os.path.basename(p) for p in glob.glob("plugin/hooks/*.sh") + glob.glob("plugin/hooks/*.py") + glob.glob("plugin/hooks/lib/*.py")}
+rules_all = {os.path.basename(p) for d in ("plugin/policies", "plugin/guidelines", ".claude/rules") for p in glob.glob(d + "/*.md")}
 # 목록 SSOT에는 배달물(local-* 제외)이 전부 있어야 한다
 hooks_here = hooks_all
 for name in sorted(skills | {a for a in agents_all if not a.startswith("local-")}
@@ -278,7 +278,7 @@ except Exception:
     tracked, gone_skills, gone_agents = set(), set(), set()
 RULE_ANY = re.compile(r"(?<![\w-])core-[a-z]+(?:-[a-z]+)*(?:\.md)?")
 RULE_MD = re.compile(r"(?<![\w-])core-[a-z]+(?:-[a-z]+)*\.md")
-HOOK = re.compile(r"(?<![\w{-])((?:deny|warn|auto)-[a-z0-9-]*\.sh)")
+HOOK = re.compile(r"(?<![\w{-])((?:deny|warn|auto|block|load|notify|queue|format-edited|check-approval)-[a-z0-9-]*\.sh)")
 NAMED = re.compile(r"`([a-z][a-z-]+)` (스킬|서브에이전트|에이전트)")
 for f in harness_files + project_files:
     project = f in project_files
@@ -287,6 +287,9 @@ for f in harness_files + project_files:
             n = m.group(0) if m.group(0).endswith(".md") else m.group(0) + ".md"
             if n not in rules_all and not (project and n in tracked):
                 out.append(f"I\t{f}:{i}\t{m.group(0)}\t없는 규칙 파일을 가리킨다")
+        for m in re.finditer(r"(?<![\w.-])(?:plugin/)?((?:policies|guidelines)/[a-z][a-z-]*\.md)", line):
+            if not os.path.isfile("plugin/" + m[1]):
+                out.append(f"I\t{f}:{i}\t{m[1]}\t없는 정책 또는 가이드")
         for m in HOOK.finditer(line):
             n = m.group(1)
             if n not in hooks_all and not (project and n in tracked):

@@ -6,7 +6,7 @@
 # 설정 키 SCOPE({{작업 범위}})와 HARNESS_SELF_EDIT(플래그 "하네스 자기 수정", 1·0)를 .harness/harness.conf에서 읽는다.
 # 쓰기를 SCOPE와 무관하게 막는다. 플러그인 폴더는 저장소 밖이어도 막는다 — 훅 스크립트는 고친 즉시 다음 도구 호출부터 효력이 생기므로,
 # 에이전트가 자기 훅을 exit 0으로 바꾸는 경로를 닫는다 (2026-09-07 감사). 하네스 자체를 고치는 저장소(이 템플릿)만 1.
-# 설정 파일이 없으면(init 전) SCOPE=. · HARNESS_SELF_EDIT=0으로 판정하되, init-harness가 설정을 만들 수 있게
+# 설정 파일이 없으면(init 전) SCOPE=. · HARNESS_SELF_EDIT=0으로 판정하되, setup이 설정을 만들 수 있게
 #
 # 훅 공통 규약 (scripts/test-hooks.sh가 케이스 파일로 판정한다):
 #   1. 판정 불가 = 차단 — JSON이 깨졌거나 경로 키가 없거나 입력이 비어 있으면 exit 2. 이전 판(baro)은 이 경우 통과시켜
@@ -18,7 +18,7 @@
 
 # ---- 프로젝트 설정 .harness/harness.conf -------------------------------------------
 # 값은 훅 본문이 아니라 프로젝트 설정 파일에 있다 — 플러그인은 모든 프로젝트가 같은 훅 파일을 쓴다. 키·뜻은 플러그인
-# scripts/harness-keys.txt, 값 규칙은 skills/init-harness/references/harness-conf.md. 파일이 없으면(init 전) 가장 엄격한
+# scripts/harness-keys.txt, 값 규칙은 skills/setup/references/harness-conf.md. 파일이 없으면(init 전) 가장 엄격한
 # 기본값, 쓰는 키가 없으면 그 키만 기본값, 깨졌으면(키=값이 아닌 줄 · 쓰는 키가 빈칸 {…}이거나 허용 밖 값) conf_bad에 이유를 둔다.
 conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.harness/harness.conf"
 if [ ! -e "$conf_path" ] && [ ! -L "$conf_path" ]; then conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.claude/harness.conf"; fi
@@ -45,7 +45,7 @@ conf_use() {
 conf_use SCOPE "." '^.+$'
 conf_use HARNESS_SELF_EDIT 0 '^[01]$'
 if [ -n "$conf_bad" ]; then
-  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 쓰기를 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 init-harness로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 쓰기를 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 setup으로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
   exit 2
 fi
 
@@ -79,7 +79,7 @@ if not self_edit and plugin_root:
 if not (real == root or real.startswith(root + os.sep)):
     print("OUTSIDE_REPO"); sys.exit(0)   # 저장소 밖(세션 파일 등) — 이 하네스의 관심사가 아니다
 rel = os.path.relpath(real, root)
-# 0. 설정 파일이 없으면(init 전) 설정을 만드는 쓰기만은 허용한다 — 막으면 init-harness가 하네스를 채울 수 없다
+# 0. 설정 파일이 없으면(init 전) 설정을 만드는 쓰기만은 허용한다 — 막으면 setup이 하네스를 채울 수 없다
 if os.environ["CONF_FOUND"] != "1" and rel in (os.path.join(".harness", "harness.conf"), os.path.join(".claude", "settings.json")):
     print("ALLOW"); sys.exit(0)
 # 1-b. 하네스 자기 수정 — 프로젝트의 local 훅 본문·훅 등록은 플래그가 ❌면 어느 범위에서도 막는다

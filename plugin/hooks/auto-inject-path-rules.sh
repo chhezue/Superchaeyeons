@@ -1,6 +1,6 @@
 #!/bin/bash
 # 경로 조건부 규칙 주입 — 다룬 파일이 규칙의 paths: glob에 맞으면 그 규칙 본문을 additionalContext로 넣는다.
-# 규칙 원문과 glob은 플러그인 rules/*.md가 갖는다 — frontmatter에 paths:가 있는 파일만 대상이고, 머리(frontmatter)는 빼고 넣는다.
+# 규칙 원문과 glob은 플러그인 guidelines/*.md가 갖는다 — frontmatter에 paths:가 있는 파일만 대상이고, 머리(frontmatter)는 빼고 넣는다.
 # 스킬의 paths: 필드는 본문이 자동으로 들어오지 않아 쓰지 않는다 (harness-plugin-delivery 스펙 "실험으로 확인한 것").
 #
 # 한 번만 넣기: 규칙마다 세션(서브에이전트는 agent_id별)에 한 번만 넣는다 — 마크다운을 읽을 때마다 같은 규칙이 다시 들어가지 않게.
@@ -48,8 +48,8 @@ gen=0
 mark="$STATE_DIR.${session:-none}.g${gen:-0}.${agent:-main}"
 
 shopt -s nullglob
-rules=("$root"/rules/*.md)
-[ "${#rules[@]}" -gt 0 ] || warn "플러그인 rules/ 폴더에 규칙이 없다 ($root/rules)"
+rules=("$root"/guidelines/*.md)
+[ "${#rules[@]}" -gt 0 ] || warn "플러그인 guidelines/ 폴더에 규칙이 없다 ($root/guidelines)"
 
 out=""
 nl=$'\n'

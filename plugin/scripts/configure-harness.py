@@ -124,6 +124,9 @@ def main():
             guidance = runtime if role == 'test-writer' else (
                 'Codex 읽기 전용 역할이다. 수정·외부 전송·승인이 필요한 작업은 호출자에게 돌려준다. '
                 '공통 역할에서 참조하는 플러그인 도구 경로는 호출자가 현재 세션의 설치 경로를 전달한다.')
+            guidance += ('\n시작 규칙은 생략한다. 슬롯은 호출자가 준 값을 쓰고 없으면 프로젝트의 '
+                         '.harness/harness.conf에서 해당 키만 읽는다. 파일이 없을 때만 '
+                         '.claude/harness.conf를 참고한다. 키 목록은 플러그인 scripts/harness-keys.txt에 있다.')
             content += 'developer_instructions = ' + json.dumps(guidance + '\n\n' + body.strip(), ensure_ascii=False) + '\n'
             if role == 'test-writer':
                 content += '\n[features]\nshell_tool = false\n'

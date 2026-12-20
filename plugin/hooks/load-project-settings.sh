@@ -110,6 +110,6 @@ else dev='미구성'
 fi
 lookup="$root/scripts/read-slots.py"
 lookup=${lookup//\'/\'\\\'\'}
-text="[설정 ${conf#"$proj/"}. 실행 설정 $dev. 표에 없는 슬롯만 프로젝트 루트에서 python3 -I '$lookup' '이름1' '이름2'처럼 묶어 조회한다. (없음)이면 필요할 때 묻는다.]$nl$table"
+text="[설정 ${conf#"$proj/"}. 실행 설정 $dev. 표에 없는 슬롯만 프로젝트 루트에서 python3 -I '$lookup' '이름1' '이름2'처럼 묶어 조회한다. (없음)은 비해당이다. 전제가 바뀔 때만 확인한다.]$nl$table"
 printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\n' "$event" "$(esc "$text")"
 exit 0

@@ -2,9 +2,9 @@
 
 이 표는 **하네스가 만드는 문서의 종류·저장 위치·템플릿**을 안내한다. 작업 보고서와 감사 기록은 문서 루트 아래에 둔다. 제품 범위 등 프로젝트가 이미 관리하는 문서는 설정에 적힌 위치를 따른다. 새 산출물을 만드는 스킬을 추가할 때는 이 표에 행을 먼저 추가한다.
 
-문서 루트는 `.claude/harness.conf`의 `{{문서 루트}}` 슬롯 하나다(기본 `docs/`). 모노레포처럼 저장소 루트 `docs/`를 하네스가 소유하지 않는 프로젝트는 슬롯을 하위 경로로 바꾸고, 파일 쓰기 허용 범위는 프로젝트 설정의 작업 범위와 훅 정책이 정한다.
+문서 루트는 `.harness/harness.conf`의 `{{문서 루트}}` 슬롯 하나다(기본 `docs/`). 모노레포처럼 저장소 루트 `docs/`를 하네스가 소유하지 않는 프로젝트는 슬롯을 하위 경로로 바꾸고, 파일 쓰기 허용 범위는 프로젝트 설정의 작업 범위와 훅 정책이 정한다.
 
-유형 판정 순서와 문장·구조 작성 기준은 하네스 플러그인의 `rules/doc-writing.md`가 SSOT다.
+유형 판정 순서와 문장·구조 작성 기준은 하네스 플러그인의 `guidelines/documentation.md`가 SSOT다.
 
 ## 언제 이 문서를 보는가
 
@@ -14,28 +14,28 @@
 
 ## 산출물 등록부
 
-위쪽은 하네스가 정한 작업 산출물이라 **경로 패턴이 모든 프로젝트에 같다** — `{{슬롯}}`만 `.claude/harness.conf` 값으로 읽으면 된다. 아래쪽 "프로젝트 문서" 행은 **값 자체가 저장소마다 다르다** — `init-harness`가 채우며, 여기엔 이 저장소(하네스 템플릿 자체)의 `.claude/harness.conf` 값을 그대로 옮겨 적었다.
+위쪽은 하네스가 정한 작업 산출물이라 **경로 패턴이 모든 프로젝트에 같다** — `{{슬롯}}`만 `.harness/harness.conf` 값으로 읽으면 된다. 아래쪽 "프로젝트 문서" 행은 **값 자체가 저장소마다 다르다** — `setup`이 채우며, 여기엔 이 저장소(하네스 템플릿 자체)의 `.harness/harness.conf` 값을 그대로 옮겨 적었다.
 
 | 산출물 | 만드는 것 | 저장 경로 | 유형 | 템플릿 |
 |--------|-----------|-----------|------|--------|
-| 기능 스펙 | `write-spec` 스킬 (범위를 미룰 때의 Draft 포함) | `{{스펙 저장소}}/{unit}/{kebab-case}.md` | 참조 | 골격은 하네스 플러그인의 `skills/write-spec/references/spec-template.md` (참조 유형의 작업 산출물 판) |
-| 아키텍처 감사 | `refactor-safely` 스킬 (Audit 단계) | `{{감사 로그}}/{unit}/{NNN}-{kebab-topic}.md` (작업 단위 안에서 001부터 증가) | 문제 해결 | 골격은 하네스 플러그인의 `skills/refactor-safely/references/audit-template.md` (문제 해결 유형의 작업 산출물 판) |
-| 리팩터 반영 이력 | `refactor-safely` 스킬 (G4 Report) | `{{감사 로그}}/{unit}/refactor-log.md` | 참조 | [`reference-doc.md`](reference-doc.md) |
-| 하네스 회고 백로그 | `review-harness-feedback` 스킬 | `{{문서 루트}}/audits/harness-retro.md`(Claude) · `{{문서 루트}}/audits/harness-retro-codex.md`(Codex) | 참조 | [`reference-doc.md`](reference-doc.md) |
+| 기능 스펙 | `propose` 스킬 (범위를 미룰 때의 Draft 포함) | `{{스펙 저장소}}/{unit}/{kebab-case}.md` | 참조 | 골격은 하네스 플러그인의 `skills/propose/references/spec-template.md` (참조 유형의 작업 산출물 판) |
+| 아키텍처 감사 | `refactor` 스킬 (Audit 단계) | `{{감사 로그}}/{unit}/{NNN}-{kebab-topic}.md` (작업 단위 안에서 001부터 증가) | 문제 해결 | 골격은 하네스 플러그인의 `skills/refactor/references/audit-template.md` (문제 해결 유형의 작업 산출물 판) |
+| 리팩터 반영 이력 | `refactor` 스킬 (보고 Report) | `{{감사 로그}}/{unit}/refactor-log.md` | 참조 | [`reference-doc.md`](reference-doc.md) |
+| 하네스 회고 백로그 | `retro` 스킬 | `{{문서 루트}}/audits/harness-retro-codex.md`(Codex) | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 아키텍처 결정 (ADR) | 사용자 승인 후 수동 작성 | `{{결정 기록}}/{번호}-{kebab-case}.md` | 설명 | [`explanation-doc.md`](explanation-doc.md) "작업 산출물로 쓸 때" |
-| 하네스 슬롯 값 | `init-harness` 스킬 | `.claude/harness.conf` | 참조 | 키 목록은 하네스 플러그인의 `scripts/harness-keys.txt` |
-| 작업 보고서 (`report.md`) | G4 — L 작업의 검증 결과를 담을 기존 스펙·감사 문서가 없을 때 | `{{문서 루트}}/reports/{YYYY-MM-DD}-{kebab-topic}.md` | 참조 | [`reference-doc.md`](reference-doc.md) "작업 보고서" |
-| 안 하기로 한 것 | 검토 후 기각 결정이 날 때 (G4·`review-harness-feedback`) | `{{문서 루트}}/out-of-scope/README.md` — 이 저장소 이력, 배달 안 함 | 참조 | [`reference-doc.md`](reference-doc.md) |
+| 하네스 슬롯 값 | `setup` 스킬 | `.harness/harness.conf` | 참조 | 키 목록은 하네스 플러그인의 `scripts/harness-keys.txt` |
+| 작업 보고서 (`report.md`) | 독립 검토가 필요한 작업의 검증 결과를 담을 기존 스펙·감사 문서가 없을 때 | `{{문서 루트}}/reports/{YYYY-MM-DD}-{kebab-topic}.md` | 참조 | [`reference-doc.md`](reference-doc.md) "작업 보고서" |
+| 안 하기로 한 것 | 검토 후 기각 결정이 날 때 (보고·`retro`) | `{{문서 루트}}/out-of-scope/README.md` — 이 저장소 이력, 배달 안 함 | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 하네스 설계 배경 | 사용자 승인 후 수동 작성 | `{{문서 루트}}/harness/README.md` · `harness-engineering.md` — 이 저장소 이력, 배달 안 함 | 설명 | [`explanation-doc.md`](explanation-doc.md) |
 | 폴더 인덱스 | 사용자 승인 후 수동 작성 | `{{문서 루트}}/README.md` · 하위 `README.md` | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 참조 자료 (차용 출처) | 외부 저장소·문서를 참고해 하네스를 바꿀 때 | `{{문서 루트}}/references.md` — 이 저장소 이력, 배달 안 함 | 참조 | [`reference-doc.md`](reference-doc.md) |
-| *프로젝트 문서 — `init-harness`가 채운다* | | | | |
+| *프로젝트 문서 — `setup`이 채운다* | | | | |
 | 제품 범위 | 사용자 승인 후 수동 작성 | `{{제품 범위}}` — 이 저장소: `AGENTS.md` | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 용어집 | 사용자 승인 후 수동 작성 | `{{용어집}}` — 이 저장소: (없음) | 참조 | [`reference-doc.md`](reference-doc.md) |
 | 클라이언트 전제 | 사용자 승인 후 수동 작성 | `{{클라이언트 전제}}` — 이 저장소: (없음) | 설명 | [`explanation-doc.md`](explanation-doc.md) |
 | 현재동작 요약 | 보안·아키텍처 변경과 같은 턴 | `{{현재동작 요약}}` — 이 저장소: `docs/harness/README.md` | 설명 | [`explanation-doc.md`](explanation-doc.md) |
 
-**마크다운을 만들지 않는 것들.** 회고 훅은 로컬 기록을 저장하고, Codex 완료 검증은 `.codex/harness-state/`에 테스트 증거를 남긴다. 글 다듬기(하네스 플러그인의 `scripts/polish-with-gemini.sh`)는 이미 있는 문서의 문장만 고치고, 기준판과 차이는 도구별 로컬 폴더(`.claude/polish/` 또는 `.codex/polish/`)에 둔다. `fix-bug` 스킬과 `doc-reviewer`·`researcher`·프로젝트 리뷰어 에이전트는 결과를 채팅으로만 보고한다. 이들의 결과를 문서로 남겨야 한다고 판단되면 위 등록부에 행을 추가하는 것이 먼저다 — 임의 경로에 파일을 만들지 않는다.
+**마크다운을 만들지 않는 것들.** 회고 훅은 로컬 기록을 저장하고, Codex 완료 검증은 `.codex/harness-state/`에 테스트 증거를 남긴다. `fix-bug` 스킬과 `doc-reviewer`·`researcher`·프로젝트 리뷰어 에이전트는 결과를 채팅으로만 보고한다. 이들의 결과를 문서로 남겨야 한다고 판단되면 위 등록부에 행을 추가하는 것이 먼저다 — 임의 경로에 파일을 만들지 않는다.
 
 ## 유형별 템플릿
 
@@ -52,14 +52,14 @@ toss의 [테크니컬 라이팅 가이드](https://github.com/toss/technical-wri
 
 ## 쓰는 법
 
-1. `doc-writing.md`의 판정 순서로 유형을 정한다.
+1. `documentation.md`의 판정 순서로 유형을 정한다.
 2. 위 등록부에 이미 있는 산출물이면 해당 템플릿의 **"작업 산출물로 쓸 때"** 절이나 스킬의 골격을 복사한다. 없으면 **"골격"** 절을 복사한다.
 3. 대괄호 `[...]` 안내문을 실제 내용으로 바꾼다 — 안내문이 남아 있으면 미완성이다.
 4. 하네스 플러그인의 `scripts/check-doc-style.sh <파일>`로 구조·문장 검사를 통과한다 (Claude가 커밋할 때 승인 창 훅도 같은 검사를 한다).
-5. 새 문서이므로 **G3 문서 품질 게이트** 대상이다 — `doc-reviewer`로 확인한다.
+5. 새 문서이므로 **검증 문서 품질 게이트** 대상이다 — `doc-reviewer`로 확인한다.
 
 ## 관련 문서
 
-- 하네스 플러그인의 `rules/doc-writing.md` — 유형 판정·정보 구조·문장 기준
-- [`.claude/harness.conf`](../../.claude/harness.conf) — `{{문서 루트}}` 등 경로 슬롯
+- 하네스 플러그인의 `guidelines/documentation.md` — 유형 판정·정보 구조·문장 기준
+- [`.harness/harness.conf`](../../.harness/harness.conf) — `{{문서 루트}}` 등 경로 슬롯
 - 하네스 플러그인의 `agents/doc-reviewer.md` — 문서 품질 리뷰 기준

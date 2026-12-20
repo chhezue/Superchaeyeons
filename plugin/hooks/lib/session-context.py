@@ -9,7 +9,7 @@ def handle(mode, data, normalized, plugin, root, env, sid, common, own_directory
         append_record('harness_user_message', prompt)
         return {}
     if mode in ('rules', 'config'):
-        script = 'auto-inject-rules.sh' if mode == 'rules' else 'auto-inject-config.sh'
+        script = 'load-policies.sh' if mode == 'rules' else 'load-project-settings.sh'
         return common(script, normalized)
     if mode == 'runtime':
         if normalized.get('hook_event_name') == 'SubagentStart' and normalized.get('agent_type') in (
@@ -22,5 +22,5 @@ def handle(mode, data, normalized, plugin, root, env, sid, common, own_directory
         if not corrections.resolve().is_relative_to(root):
             raise ValueError('회고 상태가 프로젝트 밖입니다')
         env['HARNESS_RUNTIME'] = 'codex'
-        return common('auto-correction-notice.sh', dict(normalized,
+        return common('notify-retro-candidates.sh', dict(normalized,
                       transcript_path=str(corrections / 'sessions' / (sid + '.jsonl'))))

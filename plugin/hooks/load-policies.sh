@@ -4,7 +4,7 @@
 #
 # 머리 줄: 플러그인 폴더의 실제 경로를 알린다. Bash 도구에는 PLUGIN_ROOT가 없어 규칙·스킬의 scripts/…를 부를 경로를 모른다.
 # 서브에이전트: 에이전트 파일 머리에 omitStartupRules: true가 있는 플러그인 에이전트는 뺀다(규칙 없이 시작하게 만든 에이전트).
-# 요약·/clear: 경로 규칙 훅(auto-inject-path-rules.sh)의 "한 번만 넣기" 세대를 올려, 그 규칙들도 다시 들어가게 한다.
+# 요약·/clear: 경로 규칙 훅(load-file-guidelines.sh)의 "한 번만 넣기" 세대를 올려, 그 규칙들도 다시 들어가게 한다.
 #
 # 실패하면 알린다: 규칙 파일을 못 읽거나(일부만 읽혀도) 입력을 해석하지 못하거나 중간에 오류가 나면 규칙을 넣지 않고
 # systemMessage(사용자 화면)와 additionalContext(Codex)에 같은 경고를 담고 exit 0으로 끝낸다. 이벤트 이름을 모르면 systemMessage만 낸다.

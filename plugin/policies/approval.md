@@ -44,5 +44,5 @@
 | 이슈·브랜치는 명시 요청 없이 만들지 않는다. 커밋·푸시·PR·머지는 명시적 승인을 받는다 | `codex/INSTRUCTIONS.md` |
 | `[미정]` 확정 · 우선순위 라벨 부여·변경 | `policies/consistency.md` §1.8 |
 | `plugin/policies/` 추가·수정 — 자기 수정이 허용되고 수정안을 승인한 경우에만 반영 | `policies/approval.md` §3 · `retro` 스킬 |
-| **[플래그: 하네스 자기 수정]** ❌면 하네스 플러그인 폴더·`.codex/hooks.json`·`.codex/config.toml` 수정(Bash 편집 포함). ☑이어도 diff를 제안하고 승인 뒤 반영 | `deny-out-of-scope-write.sh` |
-| 훅이 막은 일을 다른 도구(Bash·변수·`eval`·별도 스크립트)로 하기 · 통과시키려고 훅·`settings.json`을 고치기 — 막히면 차단 메시지대로 보고하고 멈춘다 | 각 `deny-*` 훅 |
+| **[플래그: 하네스 자기 수정]** ❌면 하네스 플러그인 폴더·`.codex/hooks.json`·`.codex/config.toml` 수정(Bash 편집 포함). ☑이어도 diff를 제안하고 승인 뒤 반영 | `block-out-of-scope-writes.sh` |
+| 훅이 막은 일을 다른 도구(Bash·변수·`eval`·별도 스크립트)로 하기 · 통과시키려고 훅·`settings.json`을 고치기 — 막히면 차단 메시지대로 보고하고 멈춘다 | 각 `block-*` 훅 |

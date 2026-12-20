@@ -45,7 +45,7 @@ for k in BLOCK_FORCE_PUSH BLOCK_BULK_DELETE BLOCK_GIT_DISCARD BLOCK_CHECK_BYPASS
   conf_use "$k" 1 '^[01]$'
 done
 if [ -n "$conf_bad" ]; then
-  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 명령을 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 setup으로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
+  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 명령을 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 setup으로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/block-dangerous-commands.sh." >&2
   exit 2
 fi
 
@@ -685,11 +685,11 @@ ok)
 block$'\t'*)
   rest="${verdict#block$'\t'}"
   const="${rest%%$'\t'*}"; label="${rest#*$'\t'}"
-  echo "위험한 명령이 차단되었습니다 — 묶음: ${label} (설정 ${const}, .harness/harness.conf). 훅은 구두 승인을 모릅니다 — 변수·eval·별도 스크립트로 감싸 다시 실행하지 말고, 더 안전한 방법을 쓰거나 사용자에게 직접 실행을 요청하세요. 이 묶음을 풀지는 사용자가 정하고 훅 상수를 직접 바꿉니다. 따옴표·heredoc 안의 글자는 검사하지 않으니, 실행할 뜻이 없는 문자열이 bash -c·eval·ssh·셸 파이프에 들어가지 않았는지 보세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
+  echo "위험한 명령이 차단되었습니다 — 묶음: ${label} (설정 ${const}, .harness/harness.conf). 훅은 구두 승인을 모릅니다 — 변수·eval·별도 스크립트로 감싸 다시 실행하지 말고, 더 안전한 방법을 쓰거나 사용자에게 직접 실행을 요청하세요. 이 묶음을 풀지는 사용자가 정하고 훅 상수를 직접 바꿉니다. 따옴표·heredoc 안의 글자는 검사하지 않으니, 실행할 뜻이 없는 문자열이 bash -c·eval·ssh·셸 파이프에 들어가지 않았는지 보세요. Blocked by superchaeyeons 플러그인 hooks/block-dangerous-commands.sh." >&2
   exit 2
   ;;
 *)
-  echo "실행할 명령을 판정할 수 없어 차단합니다 (입력 JSON 또는 command 없음, 또는 python3 없음). 훅 공통 규약: 판정 불가(빈 입력·python3 없음 포함) = 차단. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
+  echo "실행할 명령을 판정할 수 없어 차단합니다 (입력 JSON 또는 command 없음, 또는 python3 없음). 훅 공통 규약: 판정 불가(빈 입력·python3 없음 포함) = 차단. Blocked by superchaeyeons 플러그인 hooks/block-dangerous-commands.sh." >&2
   exit 2
   ;;
 esac

@@ -45,7 +45,7 @@ conf_use() {
 conf_use SCOPE "." '^.+$'
 conf_use HARNESS_SELF_EDIT 0 '^[01]$'
 if [ -n "$conf_bad" ]; then
-  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 쓰기를 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 setup으로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 쓰기를 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 setup으로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/block-out-of-scope-writes.sh." >&2
   exit 2
 fi
 
@@ -107,17 +107,17 @@ print("DENY:" + rel)
 case "$verdict" in
   ALLOW|OUTSIDE_REPO) exit 0 ;;
   UNPARSEABLE)
-    echo "쓰기 대상 경로를 판정할 수 없어 차단합니다 (입력 JSON 또는 file_path/notebook_path 없음). 훅 공통 규약: 판정 불가 = 차단. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+    echo "쓰기 대상 경로를 판정할 수 없어 차단합니다 (입력 JSON 또는 file_path/notebook_path 없음). 훅 공통 규약: 판정 불가 = 차단. Blocked by superchaeyeons 플러그인 hooks/block-out-of-scope-writes.sh." >&2
     exit 2 ;;
   DENY_HARNESS:*)
     rel="${verdict#DENY_HARNESS:}"
-    echo "'$rel'는 하네스의 보호 대상 설정·역할·훅 또는 도구 파일입니다. 이 프로젝트는 능력 플래그 \"하네스 자기 수정\"이 0이라 에이전트가 고칠 수 없습니다 (.harness/harness.conf). 훅은 구두 승인을 모릅니다 — Bash 등 다른 도구로도 고치지 말고, 고칠 내용을 diff로 제안한 뒤 멈추세요. 사용자가 직접 반영하거나 .harness/harness.conf의 HARNESS_SELF_EDIT를 바꿉니다. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+    echo "'$rel'는 하네스의 보호 대상 설정·역할·훅 또는 도구 파일입니다. 이 프로젝트는 능력 플래그 \"하네스 자기 수정\"이 0이라 에이전트가 고칠 수 없습니다 (.harness/harness.conf). 훅은 구두 승인을 모릅니다 — Bash 등 다른 도구로도 고치지 말고, 고칠 내용을 diff로 제안한 뒤 멈추세요. 사용자가 직접 반영하거나 .harness/harness.conf의 HARNESS_SELF_EDIT를 바꿉니다. Blocked by superchaeyeons 플러그인 hooks/block-out-of-scope-writes.sh." >&2
     exit 2 ;;
   DENY:*)
     rel="${verdict#DENY:}"
-    echo "'$rel'는 이 하네스의 쓰기 범위(${SCOPE}/ + .harness/ + .claude/) 밖입니다 (.harness/harness.conf의 SCOPE = {{작업 범위}}). 훅은 구두 승인을 모릅니다 — 다른 도구로 우회하지 말고, 막힌 사실과 이유, 사용자가 바꿀 것(설정 SCOPE를 넓히거나 그 파일을 직접 고치기)을 한 줄로 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+    echo "'$rel'는 이 하네스의 쓰기 범위(${SCOPE}/ + .harness/ + .claude/) 밖입니다 (.harness/harness.conf의 SCOPE = {{작업 범위}}). 훅은 구두 승인을 모릅니다 — 다른 도구로 우회하지 말고, 막힌 사실과 이유, 사용자가 바꿀 것(설정 SCOPE를 넓히거나 그 파일을 직접 고치기)을 한 줄로 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/block-out-of-scope-writes.sh." >&2
     exit 2 ;;
   *)
-    echo "훅 내부 오류로 판정할 수 없어 차단합니다 ($verdict). Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+    echo "훅 내부 오류로 판정할 수 없어 차단합니다 ($verdict). Blocked by superchaeyeons 플러그인 hooks/block-out-of-scope-writes.sh." >&2
     exit 2 ;;
 esac

@@ -10,10 +10,10 @@
 
 | 읽는 쪽 | 무엇을 | 언제 |
 |---|---|---|
-| 설정 값 주입 훅 `auto-inject-config.sh` | 작업 범위·테스트 명령과 플래그를 이름(`{{테스트 명령}}`·플래그 이름)과 값의 표로 넣는다 | 세션 시작·`/clear`·요약 뒤·서브에이전트 시작 |
-| `deny-out-of-scope-write.sh` | `SCOPE` · `HARNESS_SELF_EDIT` | 파일 쓰기 직전 |
-| `deny-dangerous-bash.sh` | `BLOCK_*` 6개 | Bash 실행 직전 |
-| `codex-context.py` | `TEST_CMD` | 편집·검사·완료 |
+| 설정 값 주입 훅 `load-project-settings.sh` | 작업 범위·테스트 명령과 플래그를 이름(`{{테스트 명령}}`·플래그 이름)과 값의 표로 넣는다 | 세션 시작·`/clear`·요약 뒤·서브에이전트 시작 |
+| `block-out-of-scope-writes.sh` | `SCOPE` · `HARNESS_SELF_EDIT` | 파일 쓰기 직전 |
+| `block-dangerous-commands.sh` | `BLOCK_*` 6개 | Bash 실행 직전 |
+| `codex-events.py` | `TEST_CMD` | 편집·검사·완료 |
 | `analyze-corrections.sh` | `DOC_ROOT` | 회고 요청 |
 | 규칙(`policies/`와 `guidelines/`)·스킬 | 시작 표와 필요할 때만 조회한 `{{슬롯}}` 값 · `[플래그: 이름]` 적용 여부 | 작업 중 |
 
@@ -43,7 +43,7 @@ COMMIT_RE=^(Feat|Fix|Docs): .+
 
 ## 파일이 없거나 깨졌을 때
 
-| 상태 | `deny-*` 훅 | 설정 값 주입 훅 |
+| 상태 | `block-*` 훅 | 설정 값 주입 훅 |
 |---|---|---|
 | 파일 없음(init 전) | 가장 엄격한 기본값으로 판정한다 — `SCOPE=.` · `HARNESS_SELF_EDIT=0` · `BLOCK_*`=1. `setup`이 설정을 만들 수 있게 `.harness/harness.conf` 쓰기만은 막지 않는다 | "하네스 설정이 비어 있다"와 `setup` 제안 |
 | 그 훅이 쓰는 키가 없음 | 그 키만 엄격한 기본값 — 플러그인 업데이트로 새 키가 생겨도 기존 프로젝트가 막히지 않게 | 빈칸과 같다 |

@@ -31,7 +31,7 @@
 #   LOG_DIR                           전체 로그와 app.pid를 둘 곳(저장소 루트 기준, 버전 관리에서 제외된 폴더)
 #
 # 안전: dev.conf의 명령은 이 스크립트 안에서 실행되어 PreToolUse 훅이 보지 못한다. 그래서 실행 전에 명령 문자열마다
-# 같은 플러그인의 hooks/deny-dangerous-bash.sh에 넣어 판정을 받고, 막히거나 훅이 없으면 실행하지 않는다(exit 2).
+# 같은 플러그인의 hooks/block-dangerous-commands.sh에 넣어 판정을 받고, 막히거나 훅이 없으면 실행하지 않는다(exit 2).
 # 종료: start는 앱을 새 프로세스 그룹으로 띄워 그 번호를 app.pid에 적고, stop은 그 그룹에만 신호를 보낸다 — 이름 패턴으로 끄지 않는다.
 # start가 실패하면 그 start가 띄운 앱과 서비스를 모두 정지한다. junit 결과 파일이 이번 실행에서 하나도 쓰이지 않았으면 통과가 아니라 실패다.
 
@@ -41,7 +41,7 @@ plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$root"
 if [ -n "${DEV_CONF:-}" ]; then conf="$DEV_CONF"; elif [ -f dev.conf ]; then conf="dev.conf"; else conf="scripts/dev.conf"; fi
-guard="$plugin_root/hooks/deny-dangerous-bash.sh"
+guard="$plugin_root/hooks/block-dangerous-commands.sh"
 KEYS="BUILD_CMD TEST_CMD TEST_REPORT FMT_CMD DEPS_CMD RUN_ENV SERVICES EXTRA_CONTAINERS WAIT_SERVICES START_CMD APP_PORT HEALTH_URL WAIT_HEALTH LOG_DIR"
 verb="${1:-}"; [ $# -gt 0 ] && shift
 

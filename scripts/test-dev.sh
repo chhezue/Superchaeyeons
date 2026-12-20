@@ -73,7 +73,7 @@ run "$(conf verb)" deploy
 # 엔진은 플러그인 폴더에 있고 프로젝트는 현재 폴더의 git 최상위(없으면 현재 폴더)다. 엔진·차단 훅을 플러그인 모양(plug/)으로,
 # 설정 파일을 프로젝트(proj/)에 두고 프로젝트 폴더에서 부른다 — 임시 폴더는 git 저장소 밖이라 현재 폴더가 프로젝트가 된다.
 lk="$tmp/lookup"; mkdir -p "$lk/plug/scripts" "$lk/plug/hooks" "$lk/proj/scripts"
-cp "$dev" "$lk/plug/scripts/dev.sh"; cp "$repo_root/plugin/hooks/deny-dangerous-bash.sh" "$lk/plug/hooks/"
+cp "$dev" "$lk/plug/scripts/dev.sh"; cp "$repo_root/plugin/hooks/block-dangerous-commands.sh" "$lk/plug/hooks/"
 cp "$(conf lk-root "BUILD_CMD=true" "LOG_DIR=$lk/from-root")" "$lk/proj/dev.conf"
 cp "$(conf lk-scripts "BUILD_CMD=true" "LOG_DIR=$lk/from-scripts")" "$lk/proj/scripts/dev.conf"
 cp "$(conf lk-env "BUILD_CMD=true" "LOG_DIR=$lk/from-env")" "$lk/env.conf"

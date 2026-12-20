@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 REPO = Path(sys.argv[1])
-CONTEXT = REPO / 'plugin/hooks/codex-context.py'
+CONTEXT = REPO / 'plugin/hooks/codex-events.py'
 ANALYZE = REPO / 'plugin/scripts/analyze-corrections.sh'
 passed = failed = 0
 

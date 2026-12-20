@@ -1,5 +1,5 @@
 #!/bin/sh
-# ask-approval.sh 케이스용 견본 git 저장소를 만든다 (scripts/hook-cases.txt가 먼저 부른다).
+# check-approval-required.sh 케이스용 견본 git 저장소를 만든다 (scripts/hook-cases.txt가 먼저 부른다).
 # 사용: setup.sh <폴더> <기본 설정 파일|-> [덮어쓸 설정 파일]
 #   기본 설정 파일이 `-`면 .harness/harness.conf를 만들지 않는다(설정 없음). 덮어쓸 파일의 키는 기본 설정의 같은 키를 대체한다.
 # 만드는 상태:

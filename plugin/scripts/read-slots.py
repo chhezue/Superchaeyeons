@@ -23,7 +23,7 @@ def main():
         parser.error('등록된 슬롯 키나 이름을 지정하세요.')
     git = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
     root = Path(git.stdout.strip()) if not git.returncode else Path.cwd()
-    result = subprocess.run(['/bin/bash', str(plugin / 'hooks/auto-inject-config.sh'), '--all'],
+    result = subprocess.run(['/bin/bash', str(plugin / 'hooks/load-project-settings.sh'), '--all'],
                             input='{"hook_event_name":"SessionStart"}', cwd=root, check=True,
                             env=dict(os.environ, PLUGIN_ROOT=str(plugin), HARNESS_PROJECT_DIR=str(root)),
                             text=True, capture_output=True)

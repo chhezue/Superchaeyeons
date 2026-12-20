@@ -25,7 +25,7 @@ Issue · PR · 브랜치 · 커밋 규칙을 하네스(`{{문서 루트}}`, `.ha
 
 Codex는 커밋 전 `check-codex-approval.py`로 이 형식을 검증한다(위반 시 커밋 차단). 정규식은 프로젝트 설정 `.harness/harness.conf`의 `COMMIT_RE`이고, 비어 있으면 검사하지 않는다. 형식을 정하거나 바꾸면 `COMMIT_RE`도 함께 고친다. Merge·Revert 커밋은 검사 대상에서 제외. 사람이 터미널에서 직접 하는 커밋은 검사하지 않는다.
 
-같은 훅은 바뀐 마크다운의 문서 스타일(하네스 플러그인의 `scripts/check-doc-style.sh`)과 설정 `COMMIT_CHECK`(커밋 전 검사 명령)를 돌려 실패하면 커밋을 막는다. 자동 포맷은 파일을 고칠 때마다 `auto-format.sh`가 설정 `FORMAT_CMD`(= `{{포맷 명령}}`)를 `FORMAT_PATHS`에 맞는 파일에 돌린다.
+같은 훅은 바뀐 마크다운의 문서 스타일(하네스 플러그인의 `scripts/check-doc-style.sh`)과 설정 `COMMIT_CHECK`(커밋 전 검사 명령)를 돌려 실패하면 커밋을 막는다. 자동 포맷은 파일을 고칠 때마다 `format-edited-files.sh`가 설정 `FORMAT_CMD`(= `{{포맷 명령}}`)를 `FORMAT_PATHS`에 맞는 파일에 돌린다.
 
 ## 풀 리퀘스트(PR)
 

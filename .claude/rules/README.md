@@ -33,20 +33,20 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
 │   └── doc-reviewer.md               검증 — 문서 유형·구조·문장 리뷰 (advisory)
 ├── hooks/
 │   ├── codex.json                    세션과 도구 이벤트 등록
-│   ├── codex-context.py               이벤트 분기와 공통 상태 경로
+│   ├── codex-events.py               이벤트 분기와 공통 상태 경로
 │   ├── lib/session-context.py        세션 지시·프로젝트 설정·회고 알림
 │   ├── lib/execution-tracker.py      편집·포맷·실행 증거·회고 기록
 │   ├── lib/completion-check.py       종료 시 완료 주장과 검증 결과 대조
-│   ├── deny-codex-tool.py            Bash·apply_patch 입력 판정
-│   ├── deny-dangerous-bash.sh   위험 명령 차단
-│   ├── deny-out-of-scope-write.sh  범위와 하네스 보호
-│   ├── ask-approval.sh    승인 사전 검사 내부 판정기
-│   ├── auto-inject-rules.sh              공통 규칙
-│   ├── auto-inject-config.sh      초기 슬롯과 전체 설정 검증
-│   ├── auto-inject-path-rules.sh       파일별 규칙
-│   ├── auto-format.sh        자동 포맷
-│   ├── auto-correction-queue.sh     피드백 대기열
-│   └── auto-correction-notice.sh    회고 알림
+│   ├── guard-tool-call.py            Bash·apply_patch 입력 판정
+│   ├── block-dangerous-commands.sh   위험 명령 차단
+│   ├── block-out-of-scope-writes.sh  범위와 하네스 보호
+│   ├── check-approval-required.sh    승인 사전 검사 내부 판정기
+│   ├── load-policies.sh              공통 규칙
+│   ├── load-project-settings.sh      초기 슬롯과 전체 설정 검증
+│   ├── load-file-guidelines.sh       파일별 규칙
+│   ├── format-edited-files.sh        자동 포맷
+│   ├── queue-retro-candidates.sh     피드백 대기열
+│   └── notify-retro-candidates.sh    회고 알림
 └── scripts/
     analyze-corrections.sh
     check-codex-approval.py

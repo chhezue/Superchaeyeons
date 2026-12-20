@@ -40,7 +40,7 @@ def validate(data):
 
 
 def judge(data, plugin, project, env):
-    result = subprocess.run(['/bin/bash', str(plugin / 'hooks/ask-approval.sh')],
+    result = subprocess.run(['/bin/bash', str(plugin / 'hooks/check-approval-required.sh')],
                             input=json.dumps(data), capture_output=True, text=True,
                             cwd=project, env=env, timeout=600)
     if result.returncode:

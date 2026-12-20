@@ -139,7 +139,7 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             state_path.write_text(json.dumps(state))
             return out
         if tool == 'apply_patch':
-            entries = runpy.run_path(str(plugin / 'hooks/deny-codex-tool.py'))['patch_entries'](command)
+            entries = runpy.run_path(str(plugin / 'hooks/guard-tool-call.py'))['patch_entries'](command)
             docs = runpy.run_path(str(plugin / 'scripts/completion-policy.py'))['DOC_EXT']
             targets = {}
             code_edited = False
@@ -157,13 +157,13 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             if status == 0:
                 for path, remains in targets.items():
                     event = dict(normalized, tool_input={'file_path': str(path)})
-                    merge(out, common('auto-inject-path-rules.sh', event))
+                    merge(out, common('load-file-guidelines.sh', event))
                     if remains and path.is_file():
                         if conf.get('FORMAT_FILE_EXEC'):
-                            if common('auto-format.sh', event, '--matches-file', str(path)).get('matches'):
+                            if common('format-edited-files.sh', event, '--matches-file', str(path)).get('matches'):
                                 merge(out, format_file(root, path, conf['FORMAT_FILE_EXEC']))
                         else:
-                            merge(out, common('auto-format.sh', event))
+                            merge(out, common('format-edited-files.sh', event))
                         feedback = root / '.codex/corrections/feedback'
                         if path.suffix == '.md' and path.is_relative_to(feedback):
                             text = path.read_text()
@@ -175,7 +175,7 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                                 if not corrections.resolve().is_relative_to(root):
                                     raise ValueError('회고 상태가 프로젝트 밖입니다')
                                 env['HARNESS_RUNTIME'] = 'codex'
-                                merge(out, common('auto-correction-queue.sh', event))
+                                merge(out, common('queue-retro-candidates.sh', event))
                                 description = next((line.split(':', 1)[1].strip() for line in front.splitlines()
                                                     if line.startswith('description:')), '')
                                 append_record('harness_feedback', description + '\n' + body)

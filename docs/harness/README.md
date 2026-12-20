@@ -31,7 +31,7 @@ Codex는 프로젝트별 승인 범위와 검사 명령을 읽고, 작업 유형
 
 ## 이벤트 처리
 
-`codex-context.py`가 이벤트를 분기한다. `hooks/lib/`의 세 모듈은 같은 프로세스에서 필요한 시점에 읽는다.
+`codex-events.py`가 이벤트를 분기한다. `hooks/lib/`의 세 모듈은 같은 프로세스에서 필요한 시점에 읽는다.
 
 - `session-context.py`가 시작 지시와 사용자 입력, 회고 알림을 처리한다.
 - `execution-tracker.py`가 편집과 전체 테스트를 호출별로 연결하고 세션별 상태를 잠근다.

@@ -35,7 +35,7 @@ try:
         header = skill.read_text().split("---", 2)
         if len(header) < 3 or not re.search(r"^name: +" + re.escape(name) + r" *$", header[1], re.M):
             raise ValueError("스킬 이름과 폴더가 다릅니다: " + name)
-    if (root / "hooks/codex-context.py").is_file():
+    if (root / "hooks/codex-events.py").is_file():
         for part in ("session-context", "execution-tracker", "completion-check"):
             module = local_path("./hooks/lib/" + part + ".py")
             if not module.is_file():
@@ -70,7 +70,7 @@ try:
                     command = handler.get("command")
                     if handler.get("type") != "command" or not isinstance(command, str) or not command.strip():
                         raise ValueError("명령 핸들러가 필요합니다")
-                    if "ask-approval.sh" in command:
+                    if "check-approval-required.sh" in command:
                         raise ValueError("Claude check-approval-required 훅을 Codex에 연결할 수 없습니다")
                     if "CLAUDE_PLUGIN_ROOT" in command:
                         raise ValueError("Codex 설치 경로를 사용해야 합니다")

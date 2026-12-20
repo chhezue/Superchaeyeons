@@ -90,7 +90,7 @@ def main():
     env['HARNESS_PROJECT_DIR'] = str(root)
     env['PLUGIN_ROOT'] = str(plugin)
     if tool == 'Bash':
-        judge('deny-dangerous-bash.sh', data, root, env, plugin)
+        judge('block-dangerous-commands.sh', data, root, env, plugin)
         return
     # Codex 상대 경로는 도구의 cwd 기준이다. 공통 판정에는 절대 경로를 넘긴다.
     paths = []
@@ -102,7 +102,7 @@ def main():
             raise ValueError('저장소 밖 패치 경로입니다')
         paths.append(str(absolute))
     for path in paths:
-        judge('deny-out-of-scope-write.sh', {'tool_input': {'file_path': path}}, root, env, plugin)
+        judge('block-out-of-scope-writes.sh', {'tool_input': {'file_path': path}}, root, env, plugin)
 
 
 if __name__ == '__main__':

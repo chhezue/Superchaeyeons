@@ -41,12 +41,12 @@ def fixture(base):
     write_json(root / '.claude-plugin/plugin.json', {'name': 'superchaeyeons'})
     write_json(root / 'hooks/hooks.json', {'hooks': {'PreToolUse': [
         {'matcher': 'Bash', 'hooks': [{'type': 'command',
-         'command': '"${CLAUDE_PLUGIN_ROOT}/hooks/ask-approval.sh"'}]}]}})
+         'command': '"${CLAUDE_PLUGIN_ROOT}/hooks/check-approval-required.sh"'}]}]}})
     for name in SKILLS:
         path = root / 'skills' / name / 'SKILL.md'
         path.parent.mkdir(parents=True)
         path.write_text('---\nname: ' + name + '\ndescription: fixture\n---\n', encoding='utf-8')
-    for name in ('guard-tool-call.sh', 'ask-approval.sh'):
+    for name in ('guard-tool-call.sh', 'check-approval-required.sh'):
         path = root / 'hooks' / name
         path.write_text('#!/bin/sh\nexit 0\n', encoding='utf-8')
         path.chmod(0o755)
@@ -150,7 +150,7 @@ case('Codex가 Claude 기본 훅 등록을 직접 참조하면 거절한다', 1,
 
 
 def ask_handler(hooks):
-    hooks['hooks']['PreToolUse'][0]['hooks'][0]['command'] = '"${PLUGIN_ROOT}/hooks/ask-approval.sh"'
+    hooks['hooks']['PreToolUse'][0]['hooks'][0]['command'] = '"${PLUGIN_ROOT}/hooks/check-approval-required.sh"'
     return hooks
 
 
@@ -177,9 +177,9 @@ def missing_component(root, manifest, hooks, base):
         module = root / 'hooks/lib' / (part + '.py')
         module.parent.mkdir(exist_ok=True)
         module.write_text('pass')
-    (root / 'hooks/codex-context.py').write_text('pass')
+    (root / 'hooks/codex-events.py').write_text('pass')
     hooks['hooks']['PreToolUse'][0]['hooks'].append({
-        'type': 'command', 'command': 'python3 -I "${PLUGIN_ROOT}/hooks/codex-context.py" pre'})
+        'type': 'command', 'command': 'python3 -I "${PLUGIN_ROOT}/hooks/codex-events.py" pre'})
     write_json(root / 'hooks/codex.json', hooks)
 
 

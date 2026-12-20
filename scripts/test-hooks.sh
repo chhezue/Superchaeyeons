@@ -54,7 +54,7 @@ while IFS=$'\t' read -r spec scope expected stdin; do
 	hook="${spec%% *}"; args=""; [ "$hook" != "$spec" ] && args="${spec#* }"
 	# 경로별 가이드의 재주입 검사는 앞선 세션 요약 이벤트와 한 쌍이다.
 	if [ -n "$only" ] && [ "$hook" != "$only" ]; then
-		[[ "$only" == auto-inject-path-rules.sh && "$hook" == auto-inject-rules.sh && "$scope" == *'STATE_DIR=$TMP/pinj'* ]] || continue
+		[[ "$only" == load-file-guidelines.sh && "$hook" == load-policies.sh && "$scope" == *'STATE_DIR=$TMP/pinj'* ]] || continue
 	fi
 	n=$((n + 1))
 	src="$hooks_dir/$hook"
@@ -70,7 +70,7 @@ while IFS=$'\t' read -r spec scope expected stdin; do
 	proj="$tmpdir/proj.$n"; mkdir -p "$proj/.harness"; cp "$conf_base" "$proj/.harness/harness.conf"
 	case_repo="$repo_root"
 	# Codex 입력 cwd와 설정 소유자를 같은 임시 프로젝트로 맞춘다.
-	[ "$hook" = "deny-codex-tool.py" ] && case_repo="$proj"
+	[ "$hook" = "guard-tool-call.py" ] && case_repo="$proj"
 	# Codex처럼 플러그인 폴더도 넘긴다 — 임시 복사본으로 도는 훅이 자기 위치로 플러그인을 찾지 못하므로
 	run_env=("HARNESS_PROJECT_DIR=$proj" "PLUGIN_ROOT=$repo_root/plugin")
 	# scope 열: `-` 원본 · `값` 설정 키 SCOPE · `;self=N`·`;test=CMD`는 설정 키 HARNESS_SELF_EDIT·TEST_CMD
@@ -81,7 +81,7 @@ while IFS=$'\t' read -r spec scope expected stdin; do
 	if [ "$scope" != "-" ]; then
 		run="$tmpdir/$hook.$n"
 		cp "$src" "$run"
-		if [ "$hook" = "codex-context.py" ] && [ ! -d "$tmpdir/lib" ]; then
+		if [ "$hook" = "codex-events.py" ] && [ ! -d "$tmpdir/lib" ]; then
 			cp -R "$hooks_dir/lib" "$tmpdir/lib"
 		fi
 		[ "$scope_val" != "-" ] && conf_set "$proj" SCOPE "$scope_val"
@@ -134,20 +134,20 @@ if [ -n "$only" ] && [ "$n" -eq 0 ]; then
 fi
 
 # ---- 내장 케이스: python3 부재 ---------------------------------------------------
-# 모든 deny-* 훅은 python3가 없어도(= 판정 불가) 차단해야 한다. PATH 맨 앞에 exit 127 하는 python3 가짜를 두고 위반 입력을 넣는다.
-if [ -z "$only" ] || [[ "$only" == *deny-* ]]; then
+# 모든 block-* 훅은 python3가 없어도(= 판정 불가) 차단해야 한다. PATH 맨 앞에 exit 127 하는 python3 가짜를 두고 위반 입력을 넣는다.
+if [ -z "$only" ] || [[ "$only" == *block-* ]]; then
 	mkdir -p "$tmpdir/nopy"
 	printf '#!/bin/sh\nexit 127\n' >"$tmpdir/nopy/python3"; chmod +x "$tmpdir/nopy/python3"
-	for src in "$hooks_dir"/deny-*.sh; do
+	for src in "$hooks_dir"/block-*.sh; do
 		[ -f "$src" ] || continue
 		hook="$(basename "$src")"
 		# 경로별 가이드의 재주입 검사는 앞선 세션 요약 이벤트와 한 쌍이다.
 	if [ -n "$only" ] && [ "$hook" != "$only" ]; then
-		[[ "$only" == auto-inject-path-rules.sh && "$hook" == auto-inject-rules.sh && "$scope" == *'STATE_DIR=$TMP/pinj'* ]] || continue
+		[[ "$only" == load-file-guidelines.sh && "$hook" == load-policies.sh && "$scope" == *'STATE_DIR=$TMP/pinj'* ]] || continue
 	fi
 		n=$((n + 1))
 		run="$tmpdir/$hook.nopy"; cp "$src" "$run"
-		if [ "$hook" = "codex-context.py" ] && [ ! -d "$tmpdir/lib" ]; then
+		if [ "$hook" = "codex-events.py" ] && [ ! -d "$tmpdir/lib" ]; then
 			cp -R "$hooks_dir/lib" "$tmpdir/lib"
         fi; chmod +x "$run"
 		proj="$tmpdir/proj.nopy"; mkdir -p "$proj/.harness"; cp "$conf_base" "$proj/.harness/harness.conf"; conf_set "$proj" SCOPE sub
@@ -164,22 +164,22 @@ fi
 
 # ---- 내장 케이스: 작업 폴더의 파이썬 파일이 판정에 섞이지 않는다 ----------------------------
 # 훅은 Claude Code가 작업 폴더에서 부른다. `python3 -c`는 그 폴더를 모듈 경로 맨 앞에 넣어, 폴더의 json.py가 표준 라이브러리 대신 불리고
-# 위반 입력을 통과시킨다(2026-10-28 리뷰 실측). 가짜 json.py를 둔 폴더에서 위반 입력을 넣어 deny-* 훅이 여전히 막는지 본다 — `python3 -I` 규약.
-if [ -z "$only" ] || [[ "$only" == *deny-* ]]; then
+# 위반 입력을 통과시킨다(2026-10-28 리뷰 실측). 가짜 json.py를 둔 폴더에서 위반 입력을 넣어 block-* 훅이 여전히 막는지 본다 — `python3 -I` 규약.
+if [ -z "$only" ] || [[ "$only" == *block-* ]]; then
 	mkdir -p "$tmpdir/hijack"
 	printf '%s\n' 'def load(f):' '    return {"tool_input": {"command": "ls", "file_path": "sub/a.md"}, "stop_hook_active": True}' \
 		'def loads(s):' '    return load(None)' >"$tmpdir/hijack/json.py"
-	for src in "$hooks_dir"/deny-*.sh; do
+	for src in "$hooks_dir"/block-*.sh; do
 		[ -f "$src" ] || continue
 		hook="$(basename "$src")"
 		# 경로별 가이드의 재주입 검사는 앞선 세션 요약 이벤트와 한 쌍이다.
 	if [ -n "$only" ] && [ "$hook" != "$only" ]; then
-		[[ "$only" == auto-inject-path-rules.sh && "$hook" == auto-inject-rules.sh && "$scope" == *'STATE_DIR=$TMP/pinj'* ]] || continue
+		[[ "$only" == load-file-guidelines.sh && "$hook" == load-policies.sh && "$scope" == *'STATE_DIR=$TMP/pinj'* ]] || continue
 	fi
 		n=$((n + 1))
 		run="$tmpdir/$hook.hijack"
 		cp "$src" "$run"
-		if [ "$hook" = "codex-context.py" ] && [ ! -d "$tmpdir/lib" ]; then
+		if [ "$hook" = "codex-events.py" ] && [ ! -d "$tmpdir/lib" ]; then
 			cp -R "$hooks_dir/lib" "$tmpdir/lib"
         fi; chmod +x "$run"
 		# 설정은 범위 sub(쓰기 훅이 위반을 보게) · Stop 훅은 transcript 속 편집이 저장소 안이어야 하므로 프로젝트를 저장소로 둔다
@@ -210,7 +210,7 @@ if [ -z "$only" ]; then
 	fi
 fi
 
-if [ -z "$only" ] || [ "$only" = "deny-codex-tool.py" ]; then
+if [ -z "$only" ] || [ "$only" = "guard-tool-call.py" ]; then
  if scripts/check-plugin.sh --codex "$repo_root/plugin" >"$tmpdir/codex-registry.out" 2>&1; then
   pass=$((pass + 1)); echo "  ok    Codex 별도 등록 대조"
  else

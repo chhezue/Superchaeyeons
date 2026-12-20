@@ -70,7 +70,7 @@ class Fixture:
         payload = {'cwd': str(self.root), 'session_id': sid}
         payload.update(fields or {})
         data = json.dumps(payload) if raw is None else raw
-        hook = Path(self.env['PLUGIN_ROOT']) / 'hooks/codex-context.py'
+        hook = Path(self.env['PLUGIN_ROOT']) / 'hooks/codex-events.py'
         run = subprocess.run([sys.executable, '-I', str(hook), mode], input=data,
                              text=True, capture_output=True, cwd=self.root, env=self.env)
         require(run.returncode == 0,

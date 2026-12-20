@@ -185,16 +185,16 @@ def run(hook, payload):
                        text=True, env=env, timeout=30)
     return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
 try:
-    ctx = run("auto-inject-rules.sh", {"session_id": "portability", "hook_event_name": "SessionStart", "source": "startup"})
-    print(f"{len(ctx)}\tauto-inject-rules.sh — 공통 정책")
+    ctx = run("load-policies.sh", {"session_id": "portability", "hook_event_name": "SessionStart", "source": "startup"})
+    print(f"{len(ctx)}\tload-policies.sh — 공통 정책")
 except Exception as e:
-    print(f"ERR\tauto-inject-rules.sh 출력을 재지 못함 ({type(e).__name__}: {e})")
+    print(f"ERR\tload-policies.sh 출력을 재지 못함 ({type(e).__name__}: {e})")
 # 설정 값 표 — 이 프로젝트 설정으로 잰다. 설정이 없으면 init 안내 한 줄이라 짧다
 try:
-    ctx = run("auto-inject-config.sh", {"session_id": "portability", "hook_event_name": "SessionStart", "source": "startup"})
-    print(f"{len(ctx)}\tauto-inject-config.sh — 설정 값 표")
+    ctx = run("load-project-settings.sh", {"session_id": "portability", "hook_event_name": "SessionStart", "source": "startup"})
+    print(f"{len(ctx)}\tload-project-settings.sh — 설정 값 표")
 except Exception as e:
-    print(f"ERR\tauto-inject-config.sh 출력을 재지 못함 ({type(e).__name__}: {e})")
+    print(f"ERR\tload-project-settings.sh 출력을 재지 못함 ({type(e).__name__}: {e})")
 for i, p in enumerate(sorted(glob.glob(os.path.join(root, "guidelines", "*.md")))):
     m = re.match(r"---\n(.*?)\n---\n", open(p, encoding="utf-8").read(), re.S)
     globs = re.findall(r'^\s*-\s*"([^"]+)"', m.group(1), re.M) if m and "paths:" in m.group(1) else []
@@ -203,11 +203,11 @@ for i, p in enumerate(sorted(glob.glob(os.path.join(root, "guidelines", "*.md"))
     sample = globs[0].replace("**/", "x/").replace("**", "x").replace("*", "x")
     name = os.path.basename(p)
     try:
-        ctx = run("auto-inject-path-rules.sh", {"session_id": f"portability-{os.getpid()}-{i}", "hook_event_name": "PostToolUse",
+        ctx = run("load-file-guidelines.sh", {"session_id": f"portability-{os.getpid()}-{i}", "hook_event_name": "PostToolUse",
                   "tool_name": "Read", "tool_input": {"file_path": os.path.join(project, sample)}})
-        print(f"{len(ctx)}\tauto-inject-path-rules.sh — {name} ({sample})")
+        print(f"{len(ctx)}\tload-file-guidelines.sh — {name} ({sample})")
     except Exception as e:
-        print(f"ERR\tauto-inject-path-rules.sh — {name} 출력을 재지 못함 ({type(e).__name__}: {e})")
+        print(f"ERR\tload-file-guidelines.sh — {name} 출력을 재지 못함 ({type(e).__name__}: {e})")
 PY_INJECT
 )" || { echo "FAIL: 주입 글 길이 검사 실행 실패 (python3 필요)" >&2; exit 2; }
 

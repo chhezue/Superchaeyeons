@@ -29,6 +29,7 @@ def copied_path(path):
     if str(path) in (".claude/settings.json", ".claude/harness.conf", "harness.conf"):
         return True
     if path.parent == Path("scripts"):
+        # 이전 설치본에서만 쓰던 문서 교정기도 마이그레이션 조사 대상이다.
         patterns = ("dev.sh", "check-*.sh", "*-patterns.txt", "init-harness-probe.sh",
                     "analyze-corrections.sh", "polish-with-gemini.sh", "test-hooks.sh",
                     "hook-cases.txt", "verify.sh", "install-git-hooks.sh")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex 명령·패치 입력을 공통 Claude 판정기에 전달한다. 등록 명령이 오류를 exit 2로 바꾼다."""
+"""Codex 명령·패치 입력을 내부 판정기에 전달한다. 등록 명령이 오류를 exit 2로 바꾼다."""
 import json
 import os
 from pathlib import Path
@@ -84,11 +84,11 @@ def main():
     git = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--show-toplevel'],
                          text=True, capture_output=True, timeout=5)
     root = Path(git.stdout.strip()).resolve() if git.returncode == 0 else cwd.resolve()
-    plugin = Path(os.environ.get('PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT')
+    plugin = Path(os.environ.get('PLUGIN_ROOT')
                   or Path(__file__).resolve().parent.parent).resolve()
     env = dict(os.environ)
-    env['CLAUDE_PROJECT_DIR'] = str(root)
-    env['CLAUDE_PLUGIN_ROOT'] = str(plugin)
+    env['HARNESS_PROJECT_DIR'] = str(root)
+    env['PLUGIN_ROOT'] = str(plugin)
     if tool == 'Bash':
         judge('deny-dangerous-bash.sh', data, root, env, plugin)
         return

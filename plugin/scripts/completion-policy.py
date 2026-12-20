@@ -15,6 +15,32 @@ CLAIM = re.compile(
     r"|\bdone\b|\bpassed\b|\bfixed\b|\bcomplete[d]?\b|\bimplemented\b|\bworks\b",
     re.I,
 )
+
+# 전체 검사를 실행하지 못한 세션에서만 부분 검사 결과와 편집 사실을 분리한다.
+# 나머지 문장의 완료 주장은 기존 판정에 맡긴다.
+_UNVERIFIED = re.compile(
+    r'전체\s*(?:검사|테스트|검증)(?:는|은|를|가)?\s*'
+    r'(?:(?:미구성|환경 부족)(?:으로)?\s*)?'
+    r'(?:미실행|미구성|실행(?:되지 않아|하지 못|할 수 없)|'
+    r'(?:통과|성공)(?:\s*여부)?(?:는|를)?\s*확인할 수 없)'
+)
+_PARTIAL = re.compile(
+    r'(?:기존|개별|단위|부분|일부|관련)\s*(?:테스트|검사)(?:\s*\d+개)?(?:는|가|만)?\s*'
+    r'(?:통과|성공)'
+)
+
+
+def claims_completion(message, skipped):
+    if skipped:
+        text = message.replace('**', '').replace('\x60', '')
+        if _UNVERIFIED.search(text):
+            text = _UNVERIFIED.sub('', text)
+            text = re.sub(r'(?:통과|성공)\s*여부를 확인할 수 없', '', text)
+            text = re.sub(r'수정했(?:습니다|고)', '', text)
+            message = _PARTIAL.sub('', text)
+    return bool(CLAIM.search(message))
+
+
 # TEST_CMD "실행" = 명령의 시작, 또는 ; && || | ( 뒤에 (bash|sh|source|.) 접두사와 경로를 붙여 부른 것. 인용·cat·grep은 실행이 아니다.
 # 첫 단어는 파일 이름만, 나머지 단어는 그대로 맞춰 보고, 그 뒤에는 리다이렉션(2>&1 · 2>/dev/null · > 파일)과
 # 명령 끝(; & | ) 줄바꿈)만 허용한다. 파일로 보내는 리다이렉션은 아래 편집 판정이 먼저 잡는다.
@@ -74,9 +100,9 @@ TEE = re.compile(r"\btee\s+(?:-[a-zA-Z]+\s+)*[\"\x27]?([^\s\"\x27&|;<>]+)")
 SED = re.compile(r"(?:^|(?<=[;&|(\s]))sed\s")
 ASSIGN = re.compile(r"(?:^|(?<=[;&|(\s]))(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]*)")
 VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
-# 저장소 = CLAUDE_PROJECT_DIR · git 최상위 · 현재 폴더 중 어디든 — 워크트리처럼 셋이 다를 때 하나라도 안이면 편집으로 본다
+# 저장소 = HARNESS_PROJECT_DIR · git 최상위 · 현재 폴더 중 어디든 — 워크트리처럼 셋이 다를 때 하나라도 안이면 편집으로 본다
 def _roots():
-    cands = [os.environ.get("CLAUDE_PROJECT_DIR") or "", os.getcwd()]
+    cands = [os.environ.get("HARNESS_PROJECT_DIR") or "", os.getcwd()]
     try:
         import subprocess
         cands.append(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5).stdout.strip())
@@ -194,7 +220,7 @@ def last_code_edit(cmd, mask):
 
 def installed_test_command():
     """설정 표와 같은 셸 인용으로 현재 설치본의 전체 테스트 명령을 만든다."""
-    root = globals().get('plugin_root') or os.environ.get('CLAUDE_PLUGIN_ROOT') or Path(__file__).resolve().parents[1]
+    root = globals().get('plugin_root') or Path(__file__).resolve().parents[1]
     path = str(Path(root) / 'scripts/dev.sh')
     return "'" + path.replace("'", "'\\''") + "' test"
 

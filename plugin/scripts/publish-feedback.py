@@ -32,11 +32,8 @@ def full_sha(value):
 
 def verify(repo):
     command = ["plugin/scripts/dev.sh", "test"]
-    # The repository validator consumes Claude's JSON manifest report.
-    if not shutil.which("claude") or "--json" not in output(["claude", "plugin", "validate", "--help"], repo):
-        command = ["npm", "exec", "--yes", "--package=@anthropic-ai/claude-code@2.1.335", "--", *command]
-    env = dict(os.environ, DEV_CONF=str(repo / "dev.conf"), CLAUDE_PROJECT_DIR=str(repo),
-               CLAUDE_PLUGIN_ROOT=str(repo / "plugin"), PLUGIN_ROOT=str(repo / "plugin"))
+    env = dict(os.environ, DEV_CONF=str(repo / "dev.conf"), HARNESS_PROJECT_DIR=str(repo),
+               PLUGIN_ROOT=str(repo / "plugin"))
     subprocess.run(command, cwd=repo, env=env, check=True)
 
 
@@ -88,30 +85,17 @@ def codex_entry(project):
 
 
 def refresh(project, runtime, expected):
-    if runtime == "codex":
-        codex_entry(project)
-        subprocess.run(["codex", "plugin", "marketplace", "upgrade", NAME], cwd=project, check=True)
-        entry = codex_entry(project)
-        home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
-        cache = home / "plugins" / "cache" / NAME / NAME / entry["version"]
-        if installed_files(cache) != expected:
-            source = entry.get("source", {})
-            if source.get("source") != "local" or installed_files(Path(source["path"])) != expected:
-                raise ValueError("Marketplace snapshot differs from the published source. Check its pin and retry sync.")
-            subprocess.run(["codex", "plugin", "add", PLUGIN_ID], cwd=project, check=True)
-            cache = cache.parent / codex_entry(project)["version"]
-    else:
-        def entry():
-            rows = json.loads(output(["claude", "plugin", "list", "--json"], project))
-            matches = [r for r in rows if r["id"] == PLUGIN_ID and r["enabled"]
-                       and (not r.get("projectPath") or Path(r["projectPath"]).resolve() == project)]
-            if len(matches) != 1:
-                raise ValueError("Could not identify one enabled Claude installation in this project.")
-            return matches[0]
-        scope = entry()["scope"]
-        subprocess.run(["claude", "plugin", "marketplace", "update", NAME], cwd=project, check=True)
-        subprocess.run(["claude", "plugin", "update", PLUGIN_ID, "--scope", scope], cwd=project, check=True)
-        cache = Path(entry()["installPath"])
+    codex_entry(project)
+    subprocess.run(["codex", "plugin", "marketplace", "upgrade", NAME], cwd=project, check=True)
+    entry = codex_entry(project)
+    home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+    cache = home / "plugins" / "cache" / NAME / NAME / entry["version"]
+    if installed_files(cache) != expected:
+        source = entry.get("source", {})
+        if source.get("source") != "local" or installed_files(Path(source["path"])) != expected:
+            raise ValueError("Marketplace snapshot differs from the published source. Check its pin and retry sync.")
+        subprocess.run(["codex", "plugin", "add", PLUGIN_ID], cwd=project, check=True)
+        cache = cache.parent / codex_entry(project)["version"]
     if installed_files(cache) != expected:
         raise ValueError("Installed files differ from the published plugin. Check the marketplace source or pin.")
     print(f"Verified {runtime} installation: {cache}")
@@ -119,7 +103,7 @@ def refresh(project, runtime, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runtime", required=True, choices=["codex", "claude"])
+    parser.add_argument("--runtime", default="codex", choices=["codex"])
     commands = parser.add_subparsers(dest="command", required=True)
     release = commands.add_parser("publish")
     release.add_argument("--base", type=full_sha, required=True)

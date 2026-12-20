@@ -27,13 +27,21 @@ def unchanged_generated(text):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', required=True)
-    parser.add_argument('--target', choices=('claude', 'codex', 'both'), required=True)
-    parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--target', choices=('codex',), default='codex')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--summary', action='store_true', help='미리보기에서 본문 대신 크기와 해시 표시')
     args = parser.parse_args()
     root = Path(args.project).resolve()
     if not root.is_dir():
         parser.error('프로젝트 디렉터리가 존재해야 합니다')
     files, conflicts = [], []
+    # dev.sh와 같은 순서로 선택하되 임시 실행 경로에는 설정을 쓰지 않는다.
+    defaults = ['dev.conf', 'scripts/dev.conf']
+    existing = [name for name in defaults if (root / name).is_file()]
+    override = os.environ.get('DEV_CONF')
+    dev_conf = override or next(iter(existing), defaults[-1])
+    shadowed = [name for name in existing if (root / name).resolve() != (root / dev_conf).resolve()]
 
     def safe(rel):
         path = root / rel
@@ -64,8 +72,8 @@ def main():
             if kind in ('slot', 'info'):
                 value = '{' + name.strip('{}') + '}'
             elif kind == 'flag':
-                value = '0' if key in ('HARNESS_SELF_EDIT', 'POLISH_ENABLED') else '{' + name + '}'
-            elif key.startswith(('ASK_', 'BLOCK_')) or key == 'AUTO_ANALYZE':
+                value = '0' if key == 'HARNESS_SELF_EDIT' else '{' + name + '}'
+            elif key.startswith(('ASK_', 'BLOCK_')) and key != 'ASK_PATHS':
                 value = '1'
             else:
                 value = ''
@@ -73,87 +81,61 @@ def main():
         return '\n'.join(lines) + '\n'
 
     try:
-        for rel, body in (('.claude/harness.conf', skeleton()),
+        for rel, body in (('.harness/harness.conf', skeleton()),
                           ('scripts/dev.conf', (PLUGIN / 'skills/init-harness/references/dev.conf').read_text())):
+            if rel == 'scripts/dev.conf' and (override or dev_conf != rel):
+                continue
             if not safe(rel).exists():
+                if rel == '.harness/harness.conf':
+                    legacy = safe('.claude/harness.conf')
+                    if legacy.exists():
+                        body = legacy.read_bytes().decode('utf-8')
                 put(rel, body)
-        if args.target in ('claude', 'both'):
-            rel = '.claude/settings.json'
-            path = safe(rel)
-            settings = json.loads(path.read_text()) if path.exists() else {}
-            if not isinstance(settings, dict):
-                raise ValueError('Claude 설정은 JSON 객체여야 합니다')
-            settings.setdefault('extraKnownMarketplaces', {}).setdefault('superchaeyeons', {
-                'source': {'source': 'github', 'repo': 'chhezue/Superchaeyeons'}, 'autoUpdate': True})
-            enabled = settings.setdefault('enabledPlugins', {})
-            if enabled.get('superchaeyeons@superchaeyeons', True) is not True:
-                raise ValueError('기존 Claude 플러그인 비활성화 값과 충돌')
-            enabled['superchaeyeons@superchaeyeons'] = True
-            if not path.exists():
-                settings['permissions'] = {'deny': ['Read(./.env)', 'Read(./.env.*)', 'Read(**/.env)',
-                    'Edit(./.env)', 'Write(./.env)', 'Bash(git push --force:*)', 'Bash(git push -f:*)',
-                    'Bash(git reset --hard:*)', 'Bash(git commit --no-verify:*)']}
-                bulk = '1'
-                config_path = safe('.claude/harness.conf')
-                if config_path.exists():
-                    for line in config_path.read_text().splitlines():
-                        if line.startswith('BLOCK_BULK_DELETE='):
-                            bulk = line.split('=', 1)[1]
-                if bulk not in ('0', '1'):
-                    raise ValueError('BLOCK_BULK_DELETE 값 확인 필요')
-                if bulk == '1':
-                    settings['permissions']['deny'].append('Bash(rm -rf:*)')
-            put(rel, json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
-        if args.target in ('codex', 'both'):
-            rel = '.codex/config.toml'
-            path = safe(rel)
-            text = path.read_text() if path.exists() else ''
-            parsed = tomllib.loads(text)
-            tables = [('marketplaces', 'superchaeyeons', {'source_type': 'git',
-                       'source': 'https://github.com/chhezue/Superchaeyeons.git', 'ref': 'main'}),
-                      ('plugins', 'superchaeyeons@superchaeyeons', {'enabled': True})]
-            for category, name, values in tables:
-                existing = parsed.get(category, {}).get(name)
-                if existing is not None:
-                    if not isinstance(existing, dict) or any(type(existing.get(k)) is not type(v) or existing.get(k) != v for k, v in values.items()):
-                        raise ValueError('기존 Codex ' + category + '.' + name + ' 설정과 충돌')
-                    continue
-                text += '\n[' + category + '.' + json.dumps(name) + ']\n'
-                for key, value in values.items():
-                    text += key + ' = ' + json.dumps(value, ensure_ascii=False) + '\n'
-            tomllib.loads(text)
-            put(rel, text)
-            runtime = (PLUGIN / 'codex/INSTRUCTIONS.md').read_text().replace('__PLUGIN_ROOT__', str(PLUGIN))
-            for role in ROLES:
-                source = (PLUGIN / 'agents' / (role + '.md')).read_text()
-                if not source.startswith('---\n'):
-                    raise ValueError('공통 역할 머리글 없음: ' + role)
-                front, separator, body = source[4:].partition('\n---\n')
-                if not separator:
-                    raise ValueError('공통 역할 본문 없음: ' + role)
-                description = next(l[len('description:'):].strip() for l in front.splitlines()
-                                   if l.startswith('description:'))
-                content = 'name = ' + json.dumps(role) + '\n'
-                content += 'description = ' + json.dumps(description, ensure_ascii=False) + '\n'
-                guidance = runtime if role == 'test-writer' else (
-                    'Codex 읽기 전용 역할이다. 수정·외부 전송·승인이 필요한 작업은 호출자에게 돌려준다. '
-                    '공통 역할에서 참조하는 플러그인 도구 경로는 호출자가 현재 세션의 설치 경로를 전달한다.')
-                content += 'developer_instructions = ' + json.dumps(guidance + '\n\n' + body.strip(), ensure_ascii=False) + '\n'
-                if role == 'test-writer':
-                    content += '\n[features]\nshell_tool = false\n'
-                tomllib.loads(content)
-                put('.codex/agents/' + role + '.toml', generated(content), owned=True)
-            rules = '# prompt는 지원하는 권한 경계에서만 적용된다. 일반 편집 승인을 강제하지 않는다.\n'
-            for pattern in (['git', 'commit'], ['git', 'push'], ['gh', 'pr', 'create'], ['gh', 'pr', 'merge']):
-                rules += 'prefix_rule(pattern=' + json.dumps(pattern) + ', decision="prompt")\n'
-            put('.codex/rules/harness.rules', generated(rules), owned=True)
+        rel = '.codex/config.toml'
+        path = safe(rel)
+        text = path.read_text() if path.exists() else ''
+        parsed = tomllib.loads(text)
+        tables = [('marketplaces', 'superchaeyeons', {'source_type': 'git',
+                   'source': 'https://github.com/chhezue/Superchaeyeons.git', 'ref': 'main'}),
+                  ('plugins', 'superchaeyeons@superchaeyeons', {'enabled': True})]
+        for category, name, values in tables:
+            existing = parsed.get(category, {}).get(name)
+            if existing is not None:
+                if not isinstance(existing, dict) or any(type(existing.get(k)) is not type(v) or existing.get(k) != v for k, v in values.items()):
+                    raise ValueError('기존 Codex ' + category + '.' + name + ' 설정과 충돌')
+                continue
+            text += '\n[' + category + '.' + json.dumps(name) + ']\n'
+            for key, value in values.items():
+                text += key + ' = ' + json.dumps(value, ensure_ascii=False) + '\n'
+        tomllib.loads(text)
+        put(rel, text)
+        runtime = (PLUGIN / 'codex/INSTRUCTIONS.md').read_text().replace('__PLUGIN_ROOT__', str(PLUGIN))
+        for role in ROLES:
+            source = (PLUGIN / 'agents' / (role + '.md')).read_text()
+            if not source.startswith('---\n'):
+                raise ValueError('공통 역할 머리글 없음: ' + role)
+            front, separator, body = source[4:].partition('\n---\n')
+            if not separator:
+                raise ValueError('공통 역할 본문 없음: ' + role)
+            description = next(l[len('description:'):].strip() for l in front.splitlines()
+                               if l.startswith('description:'))
+            content = 'name = ' + json.dumps(role) + '\n'
+            content += 'description = ' + json.dumps(description, ensure_ascii=False) + '\n'
+            guidance = runtime if role == 'test-writer' else (
+                'Codex 읽기 전용 역할이다. 수정·외부 전송·승인이 필요한 작업은 호출자에게 돌려준다. '
+                '공통 역할에서 참조하는 플러그인 도구 경로는 호출자가 현재 세션의 설치 경로를 전달한다.')
+            content += 'developer_instructions = ' + json.dumps(guidance + '\n\n' + body.strip(), ensure_ascii=False) + '\n'
+            if role == 'test-writer':
+                content += '\n[features]\nshell_tool = false\n'
+            tomllib.loads(content)
+            put('.codex/agents/' + role + '.toml', generated(content), owned=True)
+        rules = '# prompt는 지원하는 권한 경계에서만 적용된다. 일반 편집 승인을 강제하지 않는다.\n'
+        for pattern in (['git', 'commit'], ['git', 'push'], ['gh', 'pr', 'create'], ['gh', 'pr', 'merge']):
+            rules += 'prefix_rule(pattern=' + json.dumps(pattern) + ', decision="prompt")\n'
+        put('.codex/rules/harness.rules', generated(rules), owned=True)
         ignore = safe('.gitignore')
         text = ignore.read_text() if ignore.exists() else ''
-        needed = []
-        if args.target in ('claude', 'both'):
-            needed += ['.claude/corrections/', '.claude/polish/']
-        if args.target in ('codex', 'both'):
-            needed += ['.codex/harness-state/', '.codex/corrections/', '.codex/polish/']
+        needed = ['.codex/harness-state/', '.codex/corrections/']
         additions = [p for p in needed if p not in text.splitlines() and '/' + p not in text.splitlines()]
         if additions:
             put('.gitignore', text + ('' if not text or text.endswith('\n') else '\n') + '\n'.join(additions) + '\n')
@@ -172,7 +154,15 @@ def main():
             tmp = path.with_name(path.name + '.harness-tmp')
             tmp.write_text(item['content'])
             os.replace(tmp, path)
-    print(json.dumps({'files': files, 'conflicts': conflicts, 'applied': bool(args.apply and not conflicts)}, ensure_ascii=False))
+    if args.summary:
+        for item in files:
+            data = item.pop('content').encode()
+            item.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+    print(json.dumps({
+        'dev_conf': dev_conf, 'shadowed': shadowed,
+        'replan_without_override': bool(override and not existing),
+        'files': files, 'conflicts': conflicts, 'applied': bool(args.apply and not conflicts)
+    }, ensure_ascii=False))
     return 1 if conflicts else 0
 
 

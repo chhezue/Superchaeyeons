@@ -91,7 +91,7 @@ def main():
     result = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--show-toplevel'],
                             capture_output=True, text=True, timeout=5)
     root = Path(result.stdout.strip()).resolve() if not result.returncode else cwd.resolve()
-    plugin = Path(os.environ.get('PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT')
+    plugin = Path(os.environ.get('PLUGIN_ROOT')
                   or Path(__file__).resolve().parent.parent).resolve()
     def own_directory(path, scan=False):
         current = root
@@ -111,7 +111,7 @@ def main():
     store.mkdir(parents=True, exist_ok=True)
     # 세션·agent 문자열을 파일 경로로 사용하지 않는다.
     sid = hashlib.sha256(str(data['session_id']).encode()).hexdigest()
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root), CLAUDE_PLUGIN_ROOT=str(plugin),
+    env = dict(os.environ, HARNESS_PROJECT_DIR=str(root), PLUGIN_ROOT=str(plugin),
                TMPDIR=str(store) + os.sep)
     normalized = dict(data, session_id=sid)
     if data.get('agent_id'):
@@ -165,7 +165,9 @@ def main():
     if mode not in ('pre', 'post', 'stop'):
         raise ValueError('지원하지 않는 이벤트 연결')
     conf = {}
-    conf_path = root / '.claude/harness.conf'
+    conf_path = root / '.harness/harness.conf'
+    if not conf_path.exists() and not conf_path.is_symlink():
+        conf_path = root / '.claude/harness.conf'
     if conf_path.is_file():
         for line in conf_path.read_text().splitlines():
             if line and not line.startswith('#'):
@@ -191,7 +193,10 @@ def main():
                 raise ValueError('Stop 완료 문구를 읽지 못했습니다')
             policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'), init_globals={'plugin_root': plugin})
             configured = conf.get('TEST_CMD', '')
-            if state['edited'] and not state['tested'] and configured and not configured.startswith(('(없음)', '{')) and policy['CLAIM'].search(message):
+            skipped = state.get('skipped_test') == [state['generation'], configured.strip()]
+            if (state['edited'] and not state['tested'] and configured
+                    and not configured.startswith(('(없음)', '{'))
+                    and policy['claims_completion'](message, skipped)):
                 display = policy['installed_test_command']() if configured == 'scripts/dev.sh test' else configured
                 return {'decision': 'block', 'reason': '마지막 코드 편집 뒤 전체 테스트 성공을 확인하지 못했습니다. ' + display + '를 실행하고 결과를 확인하세요.'}
             return {}
@@ -307,7 +312,23 @@ def main():
                 state['generation'] += 1
             if test_at >= 0 and test_at > edit_at:
                 failed = isinstance(text, str) and policy['FAILED'].search(text)
-                state['tested'] = status == 0 and not failed and started == before_generation
+                # dev.sh는 실행할 명령이 없어도 정상 종료한다. 이전 실행기 출력도 구분한다.
+                skipped = isinstance(text, str) and re.search(r'^dev test: 없음', text, re.M)
+                if skipped or (status == 2 and configured == 'scripts/dev.sh test'):
+                    outcome = 'skipped'
+                elif status is None or started != before_generation:
+                    outcome = 'unknown'
+                elif status != 0 or failed:
+                    outcome = 'failed'
+                else:
+                    outcome = 'passed'
+                state['tested'] = outcome == 'passed'
+                # 실제 미실행은 보고할 수 있지만 성공 증거가 되지는 않는다.
+                state.pop('skipped_test', None)
+                if skipped and status == 0 and started == before_generation and not failed:
+                    state['skipped_test'] = [before_generation, configured]
+                if outcome == 'skipped':
+                    merge(out, {'systemMessage': '전체 테스트 미실행 — 설정과 실행 환경을 확인하세요.'})
                 if status is not None:
                     state['pending'].pop(tool_id, None)
                 if status is None or started is None:

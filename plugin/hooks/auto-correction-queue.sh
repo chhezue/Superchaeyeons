@@ -1,23 +1,17 @@
 #!/bin/bash
 # Appends a line to the correction queue when the agent saves a correction memory (an agent memory whose header says `type: feedback`).
-# Registered in plugin/hooks/hooks.json (PostToolUse Write|Edit|MultiEdit|NotebookEdit). 회고 루프의 "기록" 단계 — 모델에 아무것도 넣지 않는다(비용 0).
 #
 # 대기열 한 줄: 날짜<TAB>세션 ID<TAB>기억 파일 이름<TAB>그 파일의 description<TAB>횟수.
 # 같은 파일이 다시 쓰이면 새 줄을 더하지 않고 횟수만 올린다. plugin/scripts/analyze-corrections.sh가 이 파일을 읽고, 정기 분석이 성공하면 분석한 줄을 지운다.
-# 기억 폴더는 경로 모양(`…/.claude/projects/<프로젝트>/memory/*.md`)과 파일 머리로 판정한다 — 사용자 표현에 기대지 않는다.
 #
 # 훅 공통 규약의 예외: 기록용 훅이라 어떤 경우에도 작업을 막지 않는다(exit 0). 대신 입력을 읽지 못하거나 대기열에 쓰지 못하면
 # systemMessage로 알린다 — 조용히 빠지면 루프 입력이 빈다.
 # bash 3.2 내장 기능과 macOS 기본 명령만 쓴다(python3 없는 컴퓨터에서도 기록이 빠지지 않게).
 # STORE는 .gitignore 대상이다(정정 기억 설명이 들어간다).
 # Hook input: JSON with "session_id", "tool_input.file_path" on stdin.
-harness_runtime="${HARNESS_RUNTIME:-claude}"
-case "$harness_runtime" in
-claude) harness_state=.claude ;;
-codex) harness_state=.codex ;;
-*) printf '{"systemMessage":"회고 연결 경고 — 지원하지 않는 도구 이름"}\n'; exit 0 ;;
-esac
-STORE="${CLAUDE_PROJECT_DIR:-$PWD}/$harness_state/corrections"
+harness_runtime=codex
+harness_state=.codex
+STORE="${HARNESS_PROJECT_DIR:-$PWD}/$harness_state/corrections"
 
 warn() {
 	printf '{"systemMessage":"[회고 기록] 정정 대기열에 쓰지 못했다 — %s"}\n' "$1"
@@ -34,8 +28,7 @@ else
 fi
 
 case "$harness_runtime:$path" in
-claude:*/.claude/projects/*/memory/*.md) ;;
-codex:"${CLAUDE_PROJECT_DIR:-$PWD}"/.codex/corrections/feedback/*.md) ;;
+codex:"${HARNESS_PROJECT_DIR:-$PWD}"/.codex/corrections/feedback/*.md) ;;
 *) exit 0 ;;
 esac
 [ "${path##*/}" = "MEMORY.md" ] && exit 0
@@ -60,7 +53,7 @@ done <"$path"
 
 name="${path##*/}"
 if [ "$harness_runtime" = codex ]; then
-	name="${path#"${CLAUDE_PROJECT_DIR:-$PWD}/.codex/corrections/feedback/"}"
+	name="${path#"${HARNESS_PROJECT_DIR:-$PWD}/.codex/corrections/feedback/"}"
 fi
 sid="-"
 [[ $input =~ \"session_id\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && sid="${BASH_REMATCH[1]}"

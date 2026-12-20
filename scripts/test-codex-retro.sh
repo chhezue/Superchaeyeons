@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Codex 회고·다듬기 연결 계약 — 임시 기록과 가짜 외부 분석 실행기로 도구별 격리를 검증한다.
+# Codex 회고 연결 계약 — 임시 기록과 가짜 외부 분석 실행기로 도구별 격리를 검증한다.
 # 사용: scripts/test-codex-retro.sh
 # exit 0 = 전부 통과 · exit 1 = 실패 · exit 2 = 환경 오류
-# 실제 LLM·Gemini 네트워크 호출이나 개인 Claude 메모리 접근은 하지 않는다.
+# 실제 LLM 네트워크 호출이나 개인 Claude 메모리 접근은 하지 않는다.
 set -u
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v python3 >/dev/null 2>&1 || { echo 'FAIL: python3 없음' >&2; exit 2; }
@@ -18,7 +18,6 @@ import tempfile
 REPO = Path(sys.argv[1])
 CONTEXT = REPO / 'plugin/hooks/codex-context.py'
 ANALYZE = REPO / 'plugin/scripts/analyze-corrections.sh'
-POLISH = REPO / 'plugin/scripts/polish-with-gemini.sh'
 passed = failed = 0
 
 
@@ -41,8 +40,8 @@ class Fixture:
     def __init__(self, base):
         self.base = Path(base)
         self.root = self.base / 'project with spaces'
-        (self.root / '.claude').mkdir(parents=True)
-        (self.root / '.claude/harness.conf').write_text('DOC_ROOT=docs\nPOLISH_ENABLED=1\nAUTO_ANALYZE=1\n')
+        (self.root / '.harness').mkdir(parents=True)
+        (self.root / '.harness/harness.conf').write_text('DOC_ROOT=docs\nAUTO_ANALYZE=1\n')
         (self.root / 'docs').mkdir()
         (self.root / 'docs/a.md').write_text('# Fixture\n\n정정 fixture.\n')
         self.store = self.root / '.codex/corrections'
@@ -77,8 +76,8 @@ sys.exit(int(os.environ.get('FAKE_EXIT', 0)))
                         CODEX_HOME=str(self.base / 'codex-home'),
                         CLAUDE_CONFIG_DIR=str(self.base / 'claude-home'),
                         FAKE_LOG=str(self.backend_log))
-        for name in ('CLAUDE_PROJECT_DIR', 'CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA',
-                     'PLUGIN_ROOT', 'PLUGIN_DATA', 'GEMINI_API_KEY'):
+        for name in ('HARNESS_PROJECT_DIR', 'PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA',
+                     'PLUGIN_ROOT', 'PLUGIN_DATA'):
             self.env.pop(name, None)
 
     def run(self, script, args, expected=0, extra_env=None):
@@ -384,17 +383,6 @@ def notice(f):
 case('첫 분석 전 세션 알림은 자체 대기열과 후보 수만 알리고 분석을 실행하지 않는다', notice)
 
 
-def polish_done(f):
-    f.run(POLISH, ['done', 'docs/a.md'])
-    base = f.root / '.codex/polish/base/docs/a.md'
-    require(base.is_file(), 'Codex 다듬기 기준판을 만들지 않음')
-    require(base.read_bytes() == (f.root / 'docs/a.md').read_bytes(), '기준판이 현재 문서 내용과 다름')
-    require(not (f.root / '.claude/polish').exists(), 'Codex 다듬기 기준판이 Claude 상태에 섞임')
-    require(not f.backend_log.exists(), '기준판 저장이 외부 분석 실행기를 호출함')
-
-
-case('Codex에서 다듬기 기준판만 저장하면 네트워크 없이 Codex 전용 상태를 쓴다', polish_done)
-
 def notice_command_runtime(f):
     f.write_feedback()
     f.post_path('.codex/corrections/feedback/note.md')
@@ -408,27 +396,6 @@ def notice_command_runtime(f):
 
 
 case('Codex 첫 분석 안내에는 복사해도 기록이 섞이지 않도록 실행 모드를 명시한다', notice_command_runtime)
-
-def polish_link_to_claude(f):
-    claude = f.root / '.claude/polish'
-    (claude / 'base/docs').mkdir(parents=True)
-    (claude / 'base/docs/a.md').write_text('# Existing Claude base\n')
-    (claude / 'state.txt').write_text('existing Claude state\n')
-    before = {str(path.relative_to(claude)): path.read_bytes() for path in claude.rglob('*')
-              if path.is_file()}
-    link = f.root / '.codex/polish'
-    link.parent.mkdir(parents=True)
-    link.symlink_to(claude, target_is_directory=True)
-    result = f.run(POLISH, ['done', 'docs/a.md'])
-    require(bool((result.stdout + result.stderr).strip()), '도구별 다듬기 상태 링크 충돌을 알리지 않음')
-    after = {str(path.relative_to(claude)): path.read_bytes() for path in claude.rglob('*')
-             if path.is_file()}
-    require(after == before, 'Codex 상태 링크를 따라 기존 Claude 기준판·상태를 변경함')
-    require(link.is_symlink() and link.resolve() == claude.resolve(), '기존 상태 링크를 임의로 바꿈')
-
-
-case('Codex 다듬기 상태가 Claude 상태를 가리키면 경고하고 Claude 데이터를 보존한다', polish_link_to_claude)
-
 
 def analysis_link_outside(f):
     outside = f.base / 'outside-feedback.jsonl'

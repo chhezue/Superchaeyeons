@@ -1,6 +1,5 @@
 #!/bin/bash
 # 경로 조건부 규칙 주입 — 다룬 파일이 규칙의 paths: glob에 맞으면 그 규칙 본문을 additionalContext로 넣는다.
-# Registered in plugin/hooks/hooks.json (PostToolUse Read|Write|Edit|MultiEdit|NotebookEdit).
 # 규칙 원문과 glob은 플러그인 rules/*.md가 갖는다 — frontmatter에 paths:가 있는 파일만 대상이고, 머리(frontmatter)는 빼고 넣는다.
 # 스킬의 paths: 필드는 본문이 자동으로 들어오지 않아 쓰지 않는다 (harness-plugin-delivery 스펙 "실험으로 확인한 것").
 #
@@ -15,8 +14,8 @@
 # Hook input: JSON with "session_id", "agent_id"(서브에이전트), "tool_input.file_path"/"notebook_path" on stdin.
 STATE_DIR="${TMPDIR:-/tmp}/superchaeyeons-inject"
 
-root="${CLAUDE_PLUGIN_ROOT:-${0%/*}/..}"
-proj="${CLAUDE_PROJECT_DIR:-$PWD}"
+root="${PLUGIN_ROOT:-${0%/*}/..}"
+proj="${HARNESS_PROJECT_DIR:-$PWD}"
 
 warn() {
 	printf '{"systemMessage":"경로 규칙을 싣지 못했다 — %s"}\n' "$1"

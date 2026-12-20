@@ -1,6 +1,6 @@
 # test-hooks.sh가 읽는 훅 케이스. 한 줄에 하나, `#`은 주석.
 # 형식: 파일[ 인자…]<TAB>SCOPE<TAB>기대<TAB>stdin
-#   파일: plugin/hooks/ → .claude/hooks/ → plugin/scripts/ → scripts/ 순으로 찾는다. 공백 뒤는 인자(훅은 보통 없음)
+#   파일: plugin/hooks/ → plugin/scripts/ → scripts/ 순으로 찾는다. 공백 뒤는 인자(훅은 보통 없음)
 #   SCOPE: `-`면 훅 원본 그대로, 값이 있으면 훅 본문의 `SCOPE="…"` 줄을 그 값으로 바꾼 임시 복사본으로 실행.
 #          `;self=0`을 붙이면 `HARNESS_SELF_EDIT="…"` 줄도 그 값으로 바꾼다 (예: `.;self=0`)
 #          `;test=CMD`를 붙이면 `TEST_CMD="…"` 줄도 바꾼다 (예: `.;test=`는 빈 값). 여러 개는 `;`로 잇는다
@@ -39,13 +39,13 @@ deny-out-of-scope-write.sh	.;self=0	0	{"tool_input":{"file_path":".claude/rules/
 deny-out-of-scope-write.sh	.;self=0	0	{"tool_input":{"file_path":"scripts/verify.sh"}}
 deny-out-of-scope-write.sh	sub;self=0	2	{"tool_input":{"file_path":".claude/settings.json"}}
 deny-out-of-scope-write.sh	.;self=1	0	{"tool_input":{"file_path":".claude/hooks/deny-dangerous-bash.sh"}}
-# 플러그인 배달(harness-plugin-delivery 2단계) — 훅·스크립트가 저장소 밖 플러그인 폴더(CLAUDE_PLUGIN_ROOT)에 있다. 자기 수정 ❌면
+# 플러그인 배달(harness-plugin-delivery 2단계) — 훅·스크립트가 저장소 밖 플러그인 폴더(PLUGIN_ROOT)에 있다. 자기 수정 ❌면
 # 그 폴더 쓰기도 막는다 — 저장소 밖이라고 통과시키면 에이전트가 플러그인 캐시의 훅을 고쳐 잠금을 푼다. 경로는 실경로로 정규화
-deny-out-of-scope-write.sh	.;self=0;env:CLAUDE_PLUGIN_ROOT=$TMP/plug	2;err~하네스 자기 수정	{"tool_input":{"file_path":"$TMP/plug/hooks/deny-dangerous-bash.sh"}}
-deny-out-of-scope-write.sh	.;self=0;env:CLAUDE_PLUGIN_ROOT=$TMP/plug	2	{"tool_input":{"file_path":"$TMP/other/../plug/scripts/dev.sh"}}
-deny-out-of-scope-write.sh	.;self=0;env:CLAUDE_PLUGIN_ROOT=$TMP/plug	2	{"tool_input":{"notebook_path":"$TMP/plug/x.ipynb"}}
-deny-out-of-scope-write.sh	.;self=0;env:CLAUDE_PLUGIN_ROOT=$TMP/plug	0	{"tool_input":{"file_path":"$TMP/plugin-other/a.md"}}
-deny-out-of-scope-write.sh	.;self=0;env:CLAUDE_PLUGIN_ROOT=$TMP/plug	0	{"tool_input":{"file_path":"docs/a.md"}}
+deny-out-of-scope-write.sh	.;self=0;env:PLUGIN_ROOT=$TMP/plug	2;err~하네스 자기 수정	{"tool_input":{"file_path":"$TMP/plug/hooks/deny-dangerous-bash.sh"}}
+deny-out-of-scope-write.sh	.;self=0;env:PLUGIN_ROOT=$TMP/plug	2	{"tool_input":{"file_path":"$TMP/other/../plug/scripts/dev.sh"}}
+deny-out-of-scope-write.sh	.;self=0;env:PLUGIN_ROOT=$TMP/plug	2	{"tool_input":{"notebook_path":"$TMP/plug/x.ipynb"}}
+deny-out-of-scope-write.sh	.;self=0;env:PLUGIN_ROOT=$TMP/plug	0	{"tool_input":{"file_path":"$TMP/plugin-other/a.md"}}
+deny-out-of-scope-write.sh	.;self=0;env:PLUGIN_ROOT=$TMP/plug	0	{"tool_input":{"file_path":"docs/a.md"}}
 
 # ---- deny-dangerous-bash.sh ----
 deny-dangerous-bash.sh	-	0	{"tool_input":{"command":"git status"}}
@@ -342,302 +342,73 @@ deny-dangerous-bash.sh	-	0	{"tool_input":{"command":"bash scripts/x.sh 2>/dev/nu
 deny-dangerous-bash.sh	-	0	{"tool_input":{"command":"python3 -B scripts/x.py < input.json"}}
 deny-dangerous-bash.sh	-	0	{"tool_input":{"command":"cat <<'E' | python3 scripts/x.py\ngit reset --hard 설명\nE"}}
 
-# ---- deny-unverified-completion.sh (Stop) — 픽스처 transcript는 scripts/hook-fixtures/ ----
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
-# 플러그인 배달 — Bash 도구에는 CLAUDE_PLUGIN_ROOT가 없어 Claude가 dev.sh 경로를 모른다. 안내 문장에 플러그인 경로를 붙인 명령을 준다
-deny-unverified-completion.sh	-;env:CLAUDE_PLUGIN_ROOT=/opt/plug	2;err~`'/opt/plug/scripts/dev\.sh' test`	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-;env:CLAUDE_PLUGIN_ROOT=	2;err~`scripts/dev\.sh test`	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-tested.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-docs-only.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":true}
-# 2026-09-07 감사에서 드러난 사각 — Bash 편집(sed -i·리다이렉션·tee), 완료 동의어, 실패한 테스트, 편집 전 실행, 문자열 언급
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-bash-edit-no-test.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-bash-edit-tested.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-synonym-claim.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-test-failed.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-test-before-edit.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-mention-not-run.jsonl","stop_hook_active":false}
-# 통과 출력에 "0 failed"·"ERROR" 같은 일반어가 있어도 실패로 오판하지 않는다 (2026-09-07 실세션 오탐)
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-test-passed-wordy.jsonl","stop_hook_active":false}
-# TEST_CMD가 여러 단어(scripts/dev.sh test)일 때 — 파일 이름만 비교하면 다른 동사·일부 테스트·예전 명령도 통과로 오판한다 (dev-script 스펙)
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-devsh-build-only.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-devsh-test-partial.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-old-test-cmd.jsonl","stop_hook_active":false}
-# heredoc 본문의 `>`(커밋 서명의 이메일 꺾쇠)는 파일 쓰기가 아니다 (2026-10-23 실세션 오판)
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-heredoc-commit-after-test.jsonl","stop_hook_active":false}
-# heredoc 앞의 리다이렉션(`cat > 파일 <<EOF`)은 여전히 파일 쓰기다
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-heredoc-write-no-test.jsonl","stop_hook_active":false}
-# here-string(<<<)은 heredoc이 아니고, 셸에 넘긴 heredoc 본문은 실행되는 코드다 — 둘 다 뒤의 편집을 놓치면 안 된다 (2026-10-24 리뷰)
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-herestring-then-edit.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-heredoc-shell-edit.jsonl","stop_hook_active":false}
-# 따옴표 안의 `>`(-m "…<a@b.com>…" 서명)는 파일 쓰기가 아니고, 같은 명령의 테스트 실행을 가리지 않는다 (2026-10-26 실세션 오판)
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-quoted-commit-after-test.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-quoted-merge-and-test.jsonl","stop_hook_active":false}
-# 따옴표 밖의 리다이렉션과 셸에 넘긴 문자열(bash -c "…") 안의 리다이렉션은 여전히 파일 쓰기다
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-quoted-arg-redirect-no-test.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-shell-c-edit-no-test.jsonl","stop_hook_active":false}
-# 한 명령 안에서는 순서로 판정한다 — 편집 뒤 테스트는 검증, 테스트 뒤 편집은 미검증
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-edit-then-test-one-cmd.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-test-then-edit-one-cmd.jsonl","stop_hook_active":false}
-# sed -i는 식이 아니라 파일 피연산자만 본다 — 식 안의 `com.a.b`를 경로로 세던 오판 (2026-10-26 ssoss-server 실세션)
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-sed-expr-dotted-doc-only.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-sed-expr-code-file.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-sed-e-makefile.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-sed-xargs-no-operand.jsonl","stop_hook_active":false}
-# 저장소 밖 절대 경로(스크래치·/tmp·홈 메모리) 쓰기는 편집이 아니다. 같은 명령의 `S=…` 대입은 따라가고, 풀 수 없는 변수는 편집으로 본다 (2026-10-26 ssoss-server 실세션)
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-redirect-outside-repo-var.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-write-outside-repo-abs.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-redirect-inside-repo-var.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-	2	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-redirect-loop-var.jsonl","stop_hook_active":false}
-# 테스트 명령 뒤 /dev/null로 보내는 리다이렉션은 실행으로 친다
-deny-unverified-completion.sh	-	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-test-stderr-devnull.jsonl","stop_hook_active":false}
-# TEST_CMD가 비어 있으면(테스트 없는 프로젝트) 코드를 고치고 검증 없이 완료를 말해도 막지 않는다
-deny-unverified-completion.sh	.;test=	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
-# Stop 훅은 판정 불가면 통과 (명시적 예외 — 대화가 끝나지 못하는 피해가 더 크다)
-deny-unverified-completion.sh	-	0	not json
-deny-unverified-completion.sh	-	0	{"transcript_path":"/nonexistent.jsonl","stop_hook_active":false}
-
-# ---- 회고 루프 (harness-retro-loop 스펙) — 견본은 scripts/hook-fixtures/corrections/ ----
-# auto-correction-queue.sh (PostToolUse) — 기억 폴더의 `type: feedback` 파일이 쓰이면 정정 대기열에 한 줄, 같은 파일이면 횟수만 올린다.
-# 경로 판정이 틀리면 루프 입력이 조용히 빈다. 어떤 입력에도 exit 0이고, 쓰지 못하면 systemMessage로 알린다
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out=;lines:$TMP/q/queue.tsv=1;file:$TMP/q/queue.tsv~^[0-9]{4}-[0-9]{2}-[0-9]{2}[[:space:]]sess-1[[:space:]]fb-a\.md[[:space:]]정정 A 설명[[:space:]]1$	{"session_id":"sess-1","tool_name":"Write","tool_input":{"file_path":"$REPO/scripts/hook-fixtures/corrections/.claude/projects/p/memory/fb-a.md","content":"x"}}
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out=;lines:$TMP/q/queue.tsv=1;file:$TMP/q/queue.tsv~fb-a\.md[[:space:]]정정 A 설명[[:space:]]2$	{"session_id":"sess-2","tool_name":"Edit","tool_input":{"file_path":"$REPO/scripts/hook-fixtures/corrections/.claude/projects/p/memory/fb-a.md","old_string":"a","new_string":"b"}}
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out=;lines:$TMP/q/queue.tsv=2;file:$TMP/q/queue.tsv~sess-2[[:space:]]fb-b\.md[[:space:]]정정 B 설명[[:space:]]1$	{"session_id":"sess-2","tool_name":"MultiEdit","tool_input":{"file_path":"$REPO/scripts/hook-fixtures/corrections/.claude/projects/p/memory/fb-b.md","edits":[]}}
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out=;lines:$TMP/q/queue.tsv=2	{"session_id":"sess-2","tool_name":"Write","tool_input":{"file_path":"$REPO/scripts/hook-fixtures/corrections/.claude/projects/p/memory/user-x.md","content":"x"}}
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out=;lines:$TMP/q/queue.tsv=2	{"session_id":"sess-2","tool_name":"Write","tool_input":{"file_path":"$REPO/scripts/hook-fixtures/corrections/not-memory/fb.md","content":"x"}}
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out=;lines:$TMP/q/queue.tsv=2	{"session_id":"sess-2","tool_name":"NotebookEdit","tool_input":{"notebook_path":"$REPO/a.ipynb","new_source":"x"}}
-auto-correction-queue.sh	-;STORE=$TMP/q	0;out~systemMessage;lines:$TMP/q/queue.tsv=2	not json
-auto-correction-queue.sh	-;STORE=/dev/null/q	0;out~systemMessage;out~정정 대기열에 쓰지 못했다	{"session_id":"sess-3","tool_name":"Write","tool_input":{"file_path":"$REPO/scripts/hook-fixtures/corrections/.claude/projects/p/memory/fb-a.md","content":"x"}}
-# auto-correction-notice.sh (SessionStart) — 세 값이 모두 0이면 출력 없음(매 세션 토큰이 들지 않게), 있으면 한 줄을 사용자 화면과 Claude에 함께
-auto-correction-notice.sh	-;STORE=$REPO/scripts/hook-fixtures/corrections/store-zero	0;out=	{"session_id":"cur","transcript_path":"$TMP/no-sessions/cur.jsonl","source":"startup"}
-auto-correction-notice.sh	-;STORE=$REPO/scripts/hook-fixtures/corrections/store-zero	0;out=	not json
-auto-correction-notice.sh	-;STORE=$REPO/scripts/hook-fixtures/corrections/store-pending	0;out~systemMessage;out~additionalContext;out~2026-10-20;out~세션 0개;out~정정 기억 2건;out~검토할 후보 1건;out~review-harness-feedback	{"session_id":"cur","transcript_path":"$TMP/no-sessions/cur.jsonl","source":"startup"}
-# 상태 파일이 없으면(분석을 한 번도 안 돌림) 첫 실행 안내 — 위 대기열 케이스가 $TMP/q에 2줄을 남겼다
-auto-correction-notice.sh	-;STORE=$TMP/q	0;out~한 번도;out~세션 2개;out~정정 기억 2건;out~검토할 후보 0건	{"session_id":"cur","transcript_path":"$REPO/scripts/hook-fixtures/corrections/sessions/cur.jsonl","source":"startup"}
-# 주간 자동 분석 — 정기 분석을 한 번 이상 돌렸고(last-analysis 있음) INTERVAL_MIN이 지났고 새 세션이 있으면 뒤에서 띄운다. 분석기 자리에 가짜(fake-analyze.sh, 3초 머묾)
-# 분석을 한 번도 안 돌렸으면 기한과 상관없이 띄우지 않는다 — 붙여 쓴 프로젝트가 모르게 돈을 쓰지 않게
-auto-correction-notice.sh	-;STORE=$TMP/q;INTERVAL_MIN=0;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh	0;out~한 번도;out!~뒤에서;nofile:$TMP/q/auto.log	{"session_id":"cur","transcript_path":"$REPO/scripts/hook-fixtures/corrections/sessions/cur.jsonl","source":"startup"}
-# 기한이 지났어도 새 세션이 없으면 띄우지 않는다
-auto-correction-notice.sh	-;STORE=$TMP/auto;INTERVAL_MIN=0;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh;cp:$REPO/scripts/hook-fixtures/corrections/store-zero=$TMP/auto	0;out=;nofile:$TMP/auto/auto.log	{"session_id":"cur","transcript_path":"$TMP/no-sessions/cur.jsonl","source":"startup"}
-# 새 세션이 있어도 기한(기본 7일) 전이면 알림만
-auto-correction-notice.sh	-;STORE=$TMP/auto;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh;cp:$REPO/scripts/hook-fixtures/corrections/sessions=$TMP/auto-sess	0;out~세션 2개;out!~뒤에서;nofile:$TMP/auto/auto.log	{"session_id":"cur","transcript_path":"$TMP/auto-sess/cur.jsonl","source":"startup"}
-# 끄는 상수가 0이면 기한이 지나도 알림만
-auto-correction-notice.sh	-;STORE=$TMP/auto;INTERVAL_MIN=0;AUTO_ANALYZE=0;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh	0;out~세션 2개;out!~뒤에서;nofile:$TMP/auto/auto.log	{"session_id":"cur","transcript_path":"$TMP/auto-sess/cur.jsonl","source":"startup"}
-# 기한이 지나면 뒤에서 띄우고 알림에 적는다. 시작 줄은 훅이 바로 쓴다
-auto-correction-notice.sh	-;env:HARNESS_RUNTIME=codex;STORE=$TMP/codex-week;INTERVAL_MIN=0;AUTO_ANALYZE=1;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh;cp:$REPO/scripts/hook-fixtures/corrections/store-zero=$TMP/codex-week;cp:$REPO/scripts/hook-fixtures/corrections/sessions=$TMP/codex-week/sessions	0;out~세션 2개;out!~뒤에서;nofile:$TMP/codex-week/auto.log	{"session_id":"cur"}
-auto-correction-notice.sh	-;STORE=$TMP/auto;INTERVAL_MIN=0;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh	0;out~세션 2개;out~뒤에서 시작;file:$TMP/auto/auto.log~자동 분석 시작 — 세션 2개	{"session_id":"cur","transcript_path":"$TMP/auto-sess/cur.jsonl","source":"startup"}
-# 앞 분석이 아직 돌고 있으면(잠금) 두 번 띄우지 않는다 — 세션 두 개를 함께 열 때
-auto-correction-notice.sh	-;STORE=$TMP/auto;INTERVAL_MIN=0;ANALYZE=$REPO/scripts/hook-fixtures/corrections/fake-analyze.sh	0;out~이미 돌고;out!~뒤에서 시작	{"session_id":"cur","transcript_path":"$TMP/auto-sess/cur.jsonl","source":"startup"}
-# analyze-corrections.sh digest — 요약 추출. 메타 줄·요약 글·시스템 알림·명령 래퍼 제외 · 작업 중 보낸 메시지 포함 · 메시지마다 500B 상한 · 신호 횟수 · 해석 못 한 줄 수.
-# 대화 기록 형식이 바뀌면 이 케이스가 먼저 깨진다
-analyze-corrections.sh digest $REPO/scripts/hook-fixtures/corrections/digest/normal.jsonl	-	0;out~"message_count": 4;out~"text": "첫 요청입니다";out~"text": "두 번째 요청";out!~무시;out!~숨김;out!~요약 글 본문;out!~Caveat;out!~/clear	
-analyze-corrections.sh digest $REPO/scripts/hook-fixtures/corrections/digest/normal.jsonl	-	0;out~"rejected": 1;out~"hook_blocked": 1;out~"stop_hook": 1;out~"interrupted": 1;out~"unparsed_lines": 1;out~"extract_failed": false	
-analyze-corrections.sh digest $REPO/scripts/hook-fixtures/corrections/digest/normal.jsonl	-	0;out~"x{250}x{250} …";out!~x{250}x{251};out~가가 …"	
-# 줄이 있는데 사용자 메시지를 하나도 못 뽑으면 추출 실패(exit 1). 빈 파일은 실패가 아니다
-# 작업 도중 보낸 사용자 메시지는 사용자 줄이 아니라 queued_command 첨부로 남는다 — 요약에 넣는다. 메타(작업 알림)·다른 세션(peer)이 보낸 것은 뺀다 (2026-10-29 하네스 준수 감사 B-4)
-analyze-corrections.sh digest $REPO/scripts/hook-fixtures/corrections/digest/queued.jsonl	-	0;out~"message_count": 3;out~"text": "처음 요청";out~"text": "작업 중에 보낸 정정입니다";out~"text": "블록으로 온 정정";out!~숨김;out!~배경 작업;out!~다른 세션;out~"extract_failed": false	
-analyze-corrections.sh digest $REPO/scripts/hook-fixtures/corrections/digest/no-user.jsonl	-	1;out~"extract_failed": true	
-analyze-corrections.sh digest $REPO/scripts/hook-fixtures/corrections/digest/empty.jsonl	-	0;out~"message_count": 0;out~"extract_failed": false
-# analyze-corrections.sh run — 근거 없는 후보 버리기 · 성공할 때만 시각 옮기기 (test-writer)
-# 가짜 분석 모델과 대화 기록 견본은 scripts/hook-fixtures/corrections/run/. 실패한 분석이 시각(last-analysis)을 옮기면 그 세션이 영영 빠진다.
-# 후보 10건 중 3건만 남는다: 근거 2건인 새 후보 · 반영 행을 근거 1건으로 갱신 · 효과 없음인 반영 행 되돌리기. 나머지 7건은 버린다
-# (근거 1건 · 없는 세션 ID · 범위 밖 메시지 번호 · 반영이 아닌 행 갱신 · 효과 미확인 행 되돌리기 · 장부에 없는 ID · 모르는 종류)
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-mixed;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-mixed.sh	0;out~세션 2개;out~후보 3건;out~버림 7건;file:$TMP/retro-mixed/candidates.md~^### ;file:$TMP/retro-mixed/candidates.md~증상-유효신규;file:$TMP/retro-mixed/candidates.md~증상-유효갱신;file:$TMP/retro-mixed/candidates.md~증상-유효되돌림;file:$TMP/retro-mixed/last-analysis~^[0-9]{4}-[0-9]{2}-[0-9]{2};lines:$TMP/retro-mixed/runs.tsv=1;file:$TMP/retro-mixed/runs.tsv~성공;file:$TMP/retro-mixed/runs.tsv~0\.31
-# 성공했으면 시각이 옮겨져, 같은 저장소로 바로 다시 돌리면 새 세션이 없다고 하고 모델을 부르지 않는다 (모델 자리에 /usr/bin/false — 부르면 exit 1)
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-mixed;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=/usr/bin/false	0;out~새 세션이 없다;out~세션 0개;out!~후보 [0-9]+건;lines:$TMP/retro-mixed/runs.tsv=2;file:$TMP/retro-mixed/runs.tsv~새 세션 없음;file:$TMP/retro-mixed/last-analysis~^[0-9]{4}-[0-9]{2}-[0-9]{2}
-# 비용 상한에 걸리면 후보를 쓰지 않고 시각도 옮기지 않으며, 걸린 사실과 쓴 비용(2.07)을 출력하고 exit 1
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-budget;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-budget.sh	1;out~세션 2개;out~비용 상한;out~2\.07;lines:$TMP/retro-budget/candidates.md=0;nofile:$TMP/retro-budget/last-analysis;file:$TMP/retro-budget/runs.tsv~비용 상한
-# 시각을 옮기지 않았으니 같은 저장소로 다시 돌리면 같은 세션 2개를 다시 분석해 후보를 쓰고 그때서야 시각을 옮긴다
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-budget;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-mixed.sh	0;out~세션 2개;out~후보 3건;out~버림 7건;file:$TMP/retro-budget/candidates.md~증상-유효신규;file:$TMP/retro-budget/last-analysis~^[0-9]{4}-[0-9]{2}-[0-9]{2};lines:$TMP/retro-budget/runs.tsv=2;file:$TMP/retro-budget/runs.tsv~성공
-# 모델이 JSON 없이 죽으면 exit 1 · 후보 없음 · 시각 그대로, 실행 기록에 실패를 남긴다
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-crash;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-crash.sh	1;out~세션 2개;lines:$TMP/retro-crash/candidates.md=0;nofile:$TMP/retro-crash/last-analysis;file:$TMP/retro-crash/runs.tsv~실패
-# 실패한 뒤 다시 돌리면 같은 세션 2개를 다시 본다
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-crash;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-mixed.sh	0;out~세션 2개;out~후보 3건;file:$TMP/retro-crash/last-analysis~^[0-9]{4}-[0-9]{2}-[0-9]{2};lines:$TMP/retro-crash/runs.tsv=2
-# 모델이 오류 결과(error_during_execution)를 JSON으로 돌려줘도 같다 — 후보 없음 · 시각 그대로 · exit 1
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-error;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-error.sh	1;out~세션 2개;lines:$TMP/retro-error/candidates.md=0;nofile:$TMP/retro-error/last-analysis;file:$TMP/retro-error/runs.tsv~실패
-# 사용자 메시지를 하나도 못 뽑은 기록(cccc3333)이 섞여 있으면 추출 실패를 출력하고 exit 1, 모델은 부르지 않는다 (성공하는 가짜 모델을 두고 후보가 안 써지는지로 확인)
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-extract;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-bad;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-mixed.sh	1;out~추출 실패;out~세션 [0-9]+개;out!~후보 [0-9]+건;lines:$TMP/retro-extract/candidates.md=0;nofile:$TMP/retro-extract/last-analysis;file:$TMP/retro-extract/runs.tsv~추출 실패
-# --session 시험 실행은 그 세션 하나만 분석한다: aaaa1111만 분석했으니 bbbb2222를 근거로 든 후보는 버려지고(1건만 남고 9건 버림) 시각은 만들지 않는다
-analyze-corrections.sh run --model m --budget 1 --session aaaa1111	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-trial;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-mixed.sh	0;out~세션 1개;out~후보 1건;out~버림 9건;nofile:$TMP/retro-trial/last-analysis
-# 시험 실행이 시각을 옮기지 않았으니 이어서 보통 실행을 하면 세션 2개를 모두 본다
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-trial;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-ok;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-mixed.sh	0;out~세션 2개;out~후보 3건;out~버림 7건;file:$TMP/retro-trial/last-analysis~^[0-9]{4}-[0-9]{2}-[0-9]{2}
-# 근거를 실제 횟수로 센다 — 같은 글(복제된 세션)은 한 건, 값 변경은 반영한 날 뒤의 메시지만 재발로 (2026-10-28 첫 회고 검토에서 분석이 근거를 부풀렸다)
-# 후보 4건 중 2건만 남는다: 복제 하나를 뺀 새 후보(근거 2건) · 반영 전 하나를 뺀 값 변경(재발 10-05). 복제뿐인 새 후보와 반영 전 근거뿐인 값 변경은 버린다
-# 메시지 날짜는 판정에만 쓰고 모델 입력에는 넣지 않는다 — 입력의 메시지는 text로 끝난다(뒤에 쉼표 없음)
-analyze-corrections.sh run --model m --budget 1	-;ROOT=$REPO;PLUGIN_ROOT=$REPO/plugin;STORE=$TMP/retro-tidy;TRANSCRIPTS=$REPO/scripts/hook-fixtures/corrections/run/sessions-tidy;LEDGER=$REPO/scripts/hook-fixtures/corrections/run/ledger.md;CLAUDE_BIN=$REPO/scripts/hook-fixtures/corrections/run/model-tidy.sh	0;out~세션 2개;out~후보 2건;out~버림 2건;file:$TMP/retro-tidy/candidates.md~증상-복제섞임;file:$TMP/retro-tidy/candidates.md~뺀 근거: 같은 글 1건;file:$TMP/retro-tidy/candidates.md~증상-반영전섞임;file:$TMP/retro-tidy/candidates.md~뺀 근거: 반영 전 1건;file:$TMP/retro-tidy/candidates.md~마지막 2026-10-05;file:$TMP/retro-tidy/input.md~"text": "반영 뒤에 다시 난 지적"$
-
-# ---- Gemini 다듬기 (gemini-text-polish 스펙) ----
-# 테스트 먼저 지점 7개. 가짜 응답·견본 문서는 scripts/hook-fixtures/polish/ (root/ 는 케이스마다 $TMP 아래로 복사하는 견본 저장소).
-# 네트워크는 쓰지 않는다 — GEMINI_ENDPOINT 를 file:// 응답 견본으로 바꾼다. 키는 env:GEMINI_API_KEY, 키가 없는 케이스는 KEY_ENV_NAME 을 존재하지 않는 이름으로 바꾸고
-# KEYCHAIN_SERVICE 도 없는 항목으로 바꿔 이 컴퓨터의 진짜 키가 끼어들지 못하게 한다. 문단 id 는 ROOT 기준 경로 + ":" + 번호(0부터).
-# assert-no-key.sh 는 실행 권한이 있어야 한다.
-
-# 지점 1: 플래그가 꺼졌거나 키가 없으면 아무것도 보내지 않는다
-polish-with-gemini.sh enabled	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=0;ROOT=$REPO/scripts/hook-fixtures/polish/root	2;out=
-polish-with-gemini.sh enabled	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEY_ENV_NAME=POLISH_TEST_ABSENT_KEY;KEYCHAIN_SERVICE=polish-test-no-such-entry	0;out=
-polish-with-gemini.sh docs $TMP/p1a/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=0;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p1a;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p1a	0;out=;file:$TMP/p1a/docs/specs/sample.md~원문-샘플;nofile:$TMP/p1a/.claude/polish
-polish-with-gemini.sh docs $TMP/p1b/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEY_ENV_NAME=POLISH_TEST_ABSENT_KEY;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p1b;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p1b	0;out~다듬기 건너뜀\(키 없음\);out!~다듬음;file:$TMP/p1b/docs/specs/sample.md~원문-샘플
-# 기준 글(플러그인 rules/doc-writing.md·core-reporting.md·scripts/doc-style-patterns.txt)을 하나도 못 찾으면 빈 기준으로 보내지 않고 건너뛴다 (harness-plugin-delivery 스펙)
-polish-with-gemini.sh docs $TMP/p1g/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p1g;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p1g	0;out~다듬기 건너뜀\(기준 글 없음\);out!~다듬음;file:$TMP/p1g/docs/specs/sample.md~원문-샘플
-polish-with-gemini.sh done $TMP/p1c/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=0;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p1c;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p1c	0;out=;nofile:$TMP/p1c/.claude/polish
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=0;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-ok.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	2;out=	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEY_ENV_NAME=POLISH_TEST_ABSENT_KEY;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-ok.json;ROOT=$TMP/pm;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	1;out~키 없음;out!~tidy the readme file	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-
-# 지점 2: 대상 경로 판정 — docs/ 아래 마크다운 · 루트 README.md · .github/ 아래 마크다운만 다듬고, templates/ · .claude/ · AGENTS.md · CLAUDE.md · examples/ · 문서 루트 밖 · 마크다운이 아닌 파일은 건너뛴다
-# (대상 아닌 파일은 응답 견본에 id 가 있어도 보내지 않으므로 파일이 그대로여야 한다)
-polish-with-gemini.sh docs $TMP/p2t/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p2t;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2t	0;out!~대상 아님;out~다듬음-샘플;file:$TMP/p2t/docs/specs/sample.md~다듬음-샘플
-polish-with-gemini.sh docs $TMP/p2t/README.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-readme.json;ROOT=$TMP/p2t;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2t	0;out!~대상 아님;out~다듬음-루트;file:$TMP/p2t/README.md~다듬음-루트
-polish-with-gemini.sh docs $TMP/p2t/.github/CONTRIBUTING.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-contrib.json;ROOT=$TMP/p2t;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2t	0;out!~대상 아님;out~다듬음-기여;file:$TMP/p2t/.github/CONTRIBUTING.md~다듬음-기여
-polish-with-gemini.sh docs $TMP/p2n/docs/templates/guide.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*docs/templates/guide\.md;out!~다듬음;file:$TMP/p2n/docs/templates/guide.md~원문-템플릿
-polish-with-gemini.sh docs $TMP/p2n/.claude/rules/doc-writing.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*\.claude/rules/doc-writing\.md;out!~다듬음;file:$TMP/p2n/.claude/rules/doc-writing.md~원문-규칙
-polish-with-gemini.sh docs $TMP/p2n/AGENTS.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*AGENTS\.md;out!~다듬음;file:$TMP/p2n/AGENTS.md~원문-에이전트
-polish-with-gemini.sh docs $TMP/p2n/CLAUDE.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*CLAUDE\.md;out!~다듬음;file:$TMP/p2n/CLAUDE.md~원문-클로드
-polish-with-gemini.sh docs $TMP/p2n/examples/seed.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*examples/seed\.md;out!~다듬음;file:$TMP/p2n/examples/seed.md~원문-견본
-polish-with-gemini.sh docs $TMP/p2n/notes/outside.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*notes/outside\.md;out!~다듬음;file:$TMP/p2n/notes/outside.md~원문-밖
-polish-with-gemini.sh docs $TMP/p2n/docs/plain.txt	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-nontargets.json;ROOT=$TMP/p2n;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p2n	0;out~건너뜀\(대상 아님\): .*docs/plain\.txt;out!~다듬음;file:$TMP/p2n/docs/plain.txt~원문-텍스트
-
-# 지점 3: 보존 목록 기계 대조 — Gemini 가 경로·숫자·{{슬롯}}·백틱 코드·링크 주소·섹션 제목·표 열 구성·커밋 머리말·이슈 연결·Co-Authored-By 를 바꾼 문단(메시지)은 원문을 유지하고 차이에 나오지 않는다.
-# 같은 응답(resp-preserve.json)에서 문단 0~6 은 모두 어긋나게, 문단 7 은 보존 목록을 지킨 채 문장만 고쳐 두었다 — 7 은 반영돼야 한다(대조가 전부 거절하는 구현을 잡는다)
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~dev\.cfg;file:$TMP/p3/docs/specs/preserve.md~설정은 scripts/dev\.conf 파일에서 읽는다
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~30초;file:$TMP/p3/docs/specs/preserve.md~호출 시간 상한은 60초이고 재시도는 3회다
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~커맨드;file:$TMP/p3/docs/specs/preserve.md~테스트는 \{\{테스트 명령\}\}으로 돌린다
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~GEMINI_KEY;file:$TMP/p3/docs/specs/preserve.md~키는 `GEMINI_API_KEY`에서 먼저 찾는다
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~specs/b\.md;file:$TMP/p3/docs/specs/preserve.md~\(docs/specs/a\.md\)에 있다
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~설정 방법;file:$TMP/p3/docs/specs/preserve.md~^## 설정 절차$
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out!~비고;file:$TMP/p3/docs/specs/preserve.md~^\| a \| 1 \|$
-polish-with-gemini.sh docs $TMP/p3/docs/specs/preserve.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-preserve.json;ROOT=$TMP/p3;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p3	0;out~숫자 3개와;file:$TMP/p3/docs/specs/preserve.md~^숫자 3개와 `code` 표기가 들어 있는 평범한 글이다\.$
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-ok.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	0;out~Docs: tidy the readme file;out~Closes #12;out~Co-Authored-By: Claude	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-header.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	0;out~Docs: tidy the readme;out!~Doc: tidy;out!~readme file	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-closes.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	0;out~Closes #12;out!~#21;out!~readme file	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-coauthor.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	0;out~Co-Authored-By: Claude;out!~readme file	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-
-# 지점 4: 실패하면 경고하고 진행 — 한도 초과 · 응답 형식 깨짐(바깥·안쪽) · 네트워크 오류 모두 exit 0 + `다듬기 건너뜀(원인)` 한 줄 + 파일 그대로.
-# message 는 exit 1 + 원인 한 줄
-polish-with-gemini.sh docs $TMP/p4/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-429.json;ROOT=$TMP/p4;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p4	0;out~다듬기 건너뜀\(한도 초과\);file:$TMP/p4/docs/specs/sample.md~원문-샘플
-# 실패는 기준판을 바꾸지 않으므로 같은 폴더에서 정상 응답으로 다시 돌리면 그 문단이 다듬어진다 (cp 없음 — 앞 케이스의 상태를 잇는다)
-polish-with-gemini.sh docs $TMP/p4/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p4;env:GEMINI_API_KEY=test-key-0001	0;out!~건너뜀;file:$TMP/p4/docs/specs/sample.md~다듬음-샘플
-polish-with-gemini.sh docs $TMP/p4b/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-broken-outer.txt;ROOT=$TMP/p4b;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p4b	0;out~다듬기 건너뜀\(응답 형식 깨짐\);file:$TMP/p4b/docs/specs/sample.md~원문-샘플
-polish-with-gemini.sh docs $TMP/p4c/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-broken-inner.json;ROOT=$TMP/p4c;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p4c	0;out~다듬기 건너뜀\(응답 형식 깨짐\);file:$TMP/p4c/docs/specs/sample.md~원문-샘플
-polish-with-gemini.sh docs $TMP/p4d/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$TMP/no-such-response.json;ROOT=$TMP/p4d;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p4d	0;out~다듬기 건너뜀\(네트워크 오류\);file:$TMP/p4d/docs/specs/sample.md~원문-샘플
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-429.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	1;out~한도 초과	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-broken-inner.json;ROOT=$TMP/pm;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pm	1;out~응답 형식 깨짐	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-
-# 지점 6: done 뒤의 수정은 다음에 다시 다듬지 않는다 — 앞 케이스의 상태를 이어서 도는 순서 케이스(ROOT=$TMP/p6)
-# (1) 새 문서는 전체를 다듬는다 (2) Claude 가 검수해 첫 문단을 고친 판으로 바꾸고 done (3) 다시 돌려도 아무 문단도 보내지 않는다 — 응답 견본(resp-done-2)이 문단 0~2 를 모두 재다듬어 두었으니 보냈다면 파일이 바뀐다
-# (4) done 뒤에 둘째 문단만 사용자가 고치면 그 문단만 다듬어지고 나머지는 그대로다
-polish-with-gemini.sh docs $TMP/p6/docs/specs/done.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-done-1.json;ROOT=$TMP/p6;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p6	0;file:$TMP/p6/docs/specs/done.md~다듬음-가;file:$TMP/p6/docs/specs/done.md~다듬음-나;file:$TMP/p6/docs/specs/done.md~다듬음-다
-polish-with-gemini.sh done $TMP/p6/docs/specs/done.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-done-2.json;ROOT=$TMP/p6;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/reviewed-done.md=$TMP/p6/docs/specs/done.md	0;file:$TMP/p6/docs/specs/done.md~검수-가
-polish-with-gemini.sh docs $TMP/p6/docs/specs/done.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-done-2.json;ROOT=$TMP/p6;env:GEMINI_API_KEY=test-key-0001	0;out!~재다듬음;file:$TMP/p6/docs/specs/done.md~검수-가;file:$TMP/p6/docs/specs/done.md~다듬음-나;file:$TMP/p6/docs/specs/done.md~다듬음-다
-polish-with-gemini.sh docs $TMP/p6/docs/specs/done.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-done-3.json;ROOT=$TMP/p6;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/edited-done.md=$TMP/p6/docs/specs/done.md	0;out~다듬음둘-나;file:$TMP/p6/docs/specs/done.md~다듬음둘-나;file:$TMP/p6/docs/specs/done.md~검수-가;file:$TMP/p6/docs/specs/done.md~다듬음-다
-
-# 지점 7: 키가 출력과 파일에 남지 않는다 — 키 자리에 눈에 띄는 문자열(KEY-LEAK-CANARY-7f3a91)을 넣고 성공·네트워크 오류·서버가 키를 되풀이하는 한도 초과·메시지 성공/실패의 출력을 보고,
-# 마지막에 done 으로 상태 폴더를 만든 뒤 ROOT 아래 모든 파일에 키가 없는지 assert-no-key.sh 로 본다. (stderr 는 이 실행기가 검사하지 못한다)
-polish-with-gemini.sh docs $TMP/p7/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p7;env:GEMINI_API_KEY=KEY-LEAK-CANARY-7f3a91;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/p7	0;out!~KEY-LEAK-CANARY;file:$TMP/p7/docs/specs/sample.md~다듬음-샘플
-polish-with-gemini.sh docs $TMP/p7/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$TMP/no-such-response.json;ROOT=$TMP/p7;env:GEMINI_API_KEY=KEY-LEAK-CANARY-7f3a91	0;out~다듬기 건너뜀;out!~KEY-LEAK-CANARY
-polish-with-gemini.sh docs $TMP/p7/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-429-echo.json;ROOT=$TMP/p7;env:GEMINI_API_KEY=KEY-LEAK-CANARY-7f3a91	0;out~다듬기 건너뜀\(한도 초과\);out!~KEY-LEAK-CANARY
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-msg-ok.json;ROOT=$TMP/p7;env:GEMINI_API_KEY=KEY-LEAK-CANARY-7f3a91	0;out~tidy the readme file;out!~KEY-LEAK-CANARY	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-429-echo.json;ROOT=$TMP/p7;env:GEMINI_API_KEY=KEY-LEAK-CANARY-7f3a91	1;out~한도 초과;out!~KEY-LEAK-CANARY	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh done $TMP/p7/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-sample.json;ROOT=$TMP/p7;env:GEMINI_API_KEY=KEY-LEAK-CANARY-7f3a91	0;out!~KEY-LEAK-CANARY
-hook-fixtures/polish/assert-no-key.sh $TMP/p7 KEY-LEAK-CANARY-7f3a91	-	0;out=
-# 리뷰(2026-10-28) 재발 방지 — 체크 상태 뒤집기·주소만 바꾼 URL·문단 쪼개기는 보존 대조에 걸려 원문 유지. 백틱 4개 펜스 안의 줄은 코드라 보내지 않는다
-polish-with-gemini.sh docs $TMP/pr/docs/specs/check.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/resp-check.json;ROOT=$TMP/pr;env:GEMINI_API_KEY=test-key-0001;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pr	0;out!~evil\.example;out!~echo bye;file:$TMP/pr/docs/specs/check.md~^- \[x\] 첫 항목을 끝냈다$;file:$TMP/pr/docs/specs/check.md~https://example\.com 에;file:$TMP/pr/docs/specs/check.md~^echo hi$;file:$TMP/pr/docs/specs/check.md~^이 문단은 두 문장이다\. 그대로 이어진다\.$
-
-# 켜짐 스위치 — 복사되는 스크립트의 기본값은 꺼짐(0)이고, 프로젝트 루트 harness.conf의 POLISH_ENABLED가 있으면 그 값을 따른다
-# (원본 저장소 값을 복사본에 싣지 않기 위해서다 — 복사는 .claude/·scripts/·docs/templates/만 한다)
-polish-with-gemini.sh enabled	-;PLUGIN_ROOT=$REPO/plugin;ROOT=$REPO/scripts/hook-fixtures/polish/root	2;out=
-polish-with-gemini.sh enabled	-;PLUGIN_ROOT=$REPO/plugin;ROOT=$REPO/scripts/hook-fixtures/polish/conf-on	0;out=
-polish-with-gemini.sh enabled	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;ROOT=$REPO/scripts/hook-fixtures/polish/conf-off	2;out=
-
-# 대체 모델 — 기본 모델이 503(사용량 몰림)이면 FALLBACK_MODEL로 한 번만 더 시도한다. 한도 초과(429)·시간 초과는 다시 시도하지 않는다.
-# 주소의 {model} 자리에 모델 이름이 들어가므로 models/<이름>.json 견본으로 모델별 응답을 흉내 낸다
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/models/{model}.json;FALLBACK_MODEL=ok-msg;ROOT=$TMP/pf;env:GEMINI_API_KEY=test-key-0001;env:GEMINI_MODEL=busy;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pf	0;out~tidy the readme file	{"kind":"commit","fields":{"message":"Docs: tidy the readme\n\nCloses #12\n\nCo-Authored-By: Claude <noreply@anthropic.com>"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/models/{model}.json;FALLBACK_MODEL=busy;ROOT=$TMP/pf;env:GEMINI_API_KEY=test-key-0001;env:GEMINI_MODEL=busy	1;out~503	{"kind":"commit","fields":{"message":"Docs: tidy the readme"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/models/{model}.json;FALLBACK_MODEL=;ROOT=$TMP/pf;env:GEMINI_API_KEY=test-key-0001;env:GEMINI_MODEL=busy	1;out~503	{"kind":"commit","fields":{"message":"Docs: tidy the readme"}}
-polish-with-gemini.sh message	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/models/{model}.json;FALLBACK_MODEL=ok-msg;ROOT=$TMP/pf;env:GEMINI_API_KEY=test-key-0001;env:GEMINI_MODEL=quota	1;out~한도 초과	{"kind":"commit","fields":{"message":"Docs: tidy the readme"}}
-polish-with-gemini.sh docs $TMP/pf2/docs/specs/sample.md	-;PLUGIN_ROOT=$REPO/plugin;POLISH_ENABLED=1;KEYCHAIN_SERVICE=polish-test-no-such-entry;GEMINI_ENDPOINT=file://$REPO/scripts/hook-fixtures/polish/models/{model}.json;FALLBACK_MODEL=ok-sample;ROOT=$TMP/pf2;env:GEMINI_API_KEY=test-key-0001;env:GEMINI_MODEL=busy;cp:$REPO/scripts/hook-fixtures/polish/root=$TMP/pf2	0;out~다듬음-샘플;file:$TMP/pf2/docs/specs/sample.md~다듬음-샘플
 # check-portability.sh 예산 — 스킬·에이전트 설명 줄(description·when_to_use)도 세션마다 읽혀 합계에 넣는다. local-* 스킬과
 # disable-model-invocation 스킬은 뺀다 (always-load-reduce 5단계). 견본: s1 "가나다"+"abc" 12B · a1 "xyz" 3B = 15B
 hook-fixtures/portability/run.sh $TMP/port 25000	-	0;out~설명 줄 2개;out~[[:space:]]15[[:space:]]+스킬·에이전트 설명 줄;out~→ OK
 hook-fixtures/portability/run.sh $TMP/port2 30	-	0;out~FAIL: 상한 초과
 
-# ---- check-plugin.sh (harness-plugin-delivery 스펙 — 플러그인 검사기) ----
-# `claude plugin validate --json` 결과에서 매니페스트의 `version` 경고만 허용한다(리스크 11). 마켓플레이스 검사는 같은 경고가
-# `plugins[N] plugin.json → version`으로 나온다. 그 밖의 경고·오류(매니페스트·contents 어디든) · success:false · 해석 불가는 실패.
-# --stdin은 claude를 부르지 않고 넣은 결과만 판정한다. 결과 형식은 Claude Code 2.1.304 실측 (2026-11-04)
-check-plugin.sh --stdin	-	0;out~통과	{"success":true,"manifest":{"errors":[],"warnings":[{"path":"version","message":"No version specified"}]},"contents":[]}
-check-plugin.sh --stdin	-	0;out~통과	{"success":true,"manifest":{"errors":[],"warnings":[{"path":"plugins[0] plugin.json → version","message":"No version specified"}]},"contents":[]}
-check-plugin.sh --stdin	-	1;err~author	{"success":true,"manifest":{"errors":[],"warnings":[{"path":"version","message":"No version specified"},{"path":"author","message":"No author information provided"}]},"contents":[]}
-check-plugin.sh --stdin	-	1;err~json	{"success":false,"manifest":{"errors":[{"path":"json","message":"Invalid JSON syntax"}],"warnings":[]},"contents":[]}
-check-plugin.sh --stdin	-	1;err~description	{"success":true,"manifest":{"errors":[],"warnings":[]},"contents":[{"file":"skills/x/SKILL.md","errors":[],"warnings":[{"path":"description","message":"No description in frontmatter"}]}]}
-# contents 쪽 `version` 경고는 매니페스트 경고가 아니라 허용하지 않는다
-check-plugin.sh --stdin	-	1;err~version	{"success":true,"manifest":{"errors":[],"warnings":[]},"contents":[{"file":"skills/x/SKILL.md","errors":[],"warnings":[{"path":"version","message":"x"}]}]}
-check-plugin.sh --stdin	-	1;err~success	{"success":false,"manifest":{"errors":[],"warnings":[]},"contents":[]}
-check-plugin.sh --stdin	-	1;err~해석	not json
-check-plugin.sh --stdin	-	1;err~해석
-check-plugin.sh --stdin	-	1;err~해석	{"success":true}
-
 # ---- auto-inject-rules.sh (harness-plugin-delivery 스펙 "규칙 주입"·"실패하면 사용자에게 알린다" — 세션 시작·서브에이전트 시작 규칙 주입) ----
-# 플러그인 폴더는 환경 변수 CLAUDE_PLUGIN_ROOT로 받는다. 정상은 core 규칙 4개의 H1(고유한 줄)이 additionalContext에 실제로 들어갔는지 본다.
+# 플러그인 폴더는 환경 변수 PLUGIN_ROOT로 받는다. 정상은 core 규칙 4개의 H1(고유한 줄)이 additionalContext에 실제로 들어갔는지 본다.
 # 출력 JSON의 hookSpecificOutput.hookEventName은 입력의 hook_event_name과 같다. 규칙 파일을 못 읽으면 systemMessage와 additionalContext 둘 다에
-# "하네스 규칙을 싣지 못했다 — 이 세션은 가드레일 없이 진행된다"를 담고 exit 0. 견본 폴더는 hook-fixtures/inject/ (일부 규칙만 있는 폴더 · rules/ 없는 폴더 · omitClaudeMd 없는 에이전트).
+# "하네스 규칙을 싣지 못했다 — 이 세션은 가드레일 없이 진행된다"를 담고 exit 0. 견본 폴더는 hook-fixtures/inject/ (일부 규칙만 있는 폴더 · rules/ 없는 폴더 · omitStartupRules 없는 에이전트).
 # 기대 열은 $REPO가 치환되지 않아 머리 줄의 플러그인 경로는 견본 폴더 이름으로 확인한다. 설정 파일 없음·빈칸 남음은 설정 값 훅과 함께 다음 단계라 넣지 않았다
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"compact"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"clear"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"compact"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"clear"}
 # SubagentStart — 플러그인 에이전트가 아닌 서브에이전트(Explore)에는 같은 글을 넣고 hookEventName이 SubagentStart다
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
-# omitClaudeMd: true인 플러그인 에이전트(agent_type에 플러그인 이름이 앞에 붙는다)에는 아무것도 넣지 않는다 — 출력 없음, exit 0
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"superchaeyeons:doc-reviewer"}
-# 플러그인 에이전트라도 에이전트 파일 머리에 omitClaudeMd: true가 없으면 넣는다 + 주입 글 맨 앞 머리 줄에 플러그인 폴더 경로가 있다
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/agent-plain	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 사용자 보고 문체;out~hook-fixtures/inject/agent-plain	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:plain"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 가드레일 \(;out~Core .{1,8} 워크플로 \(;out~Core .{1,8} 사용자 보고 문체;out!~싣지 못했다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
+# omitStartupRules: true인 플러그인 에이전트(agent_type에 플러그인 이름이 앞에 붙는다)에는 아무것도 넣지 않는다 — 출력 없음, exit 0
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"superchaeyeons:doc-reviewer"}
+# 플러그인 에이전트라도 에이전트 파일 머리에 omitStartupRules: true가 없으면 넣는다 + 주입 글 맨 앞 머리 줄에 플러그인 폴더 경로가 있다
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/agent-plain	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~Core .{1,8} 멈추는 근거;out~Core .{1,8} 사용자 보고 문체;out~hook-fixtures/inject/agent-plain	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:plain"}
 # 실패 — 규칙 파일 하나 없음(core-reporting.md 없는 견본): 경고가 systemMessage와 additionalContext 둘 다에 있고 exit 0
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
 # 실패 — rules/ 폴더 통째로 없음(견본 폴더에 agents/만 있음)
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 규칙을 싣지 못했다.{1,8}이 세션은 가드레일 없이 진행된다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
 
 # ---- auto-inject-path-rules.sh (harness-plugin-delivery 스펙 "경로 조건부 규칙" — PostToolUse로 paths: 규칙 넣기) ----
 # 다룬 파일의 프로젝트 기준 경로를 plugin/rules/*.md 머리의 paths: glob과 맞춰, 맞는 규칙 본문을 additionalContext로 넣는다(머리 줄 제외).
 # 규칙마다 세션(서브에이전트는 agent_id별)에 한 번만 넣는다 — 사용자 결정 2026-11-05. 기록은 STATE_DIR. 요약·/clear 뒤에는
 # auto-inject-rules.sh가 그 세션 기록을 지워 다시 넣는다. 막지 않는다(어떤 입력에도 exit 0, 규칙을 못 읽으면 systemMessage)
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"PostToolUse";out~Core — 테스트 원칙;out~Core — 코드 주석;out!~문서 작성 규칙 \(마크다운\);out!~paths:	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"PostToolUse";out~Core — 테스트 원칙;out~Core — 코드 주석;out!~문서 작성 규칙 \(마크다운\);out!~paths:	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 # 같은 세션에서 같은 규칙은 다시 넣지 않는다 — 출력 없음
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/src/BarTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/src/BarTest.java"}}
 # 고치기(Write)도 넣는다 · 저장소 맨 위 test/ 폴더(**/test/**)와 .py(**/*.py)
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙;out~Core — 코드 주석	{"session_id":"p2","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"$REPO/test/helper.py","content":"x"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙;out~Core — 코드 주석	{"session_id":"p2","hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"$REPO/test/helper.py","content":"x"}}
 # **/docs/**/*.md는 docs/ 바로 아래 파일에도 맞는다 · MultiEdit
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\);out!~Core — 테스트 원칙	{"session_id":"p3","hook_event_name":"PostToolUse","tool_name":"MultiEdit","tool_input":{"file_path":"$REPO/docs/a.md","edits":[]}}
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\)	{"session_id":"p4","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/docs/specs/cross-cutting/x.md"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\);out!~Core — 테스트 원칙	{"session_id":"p3","hook_event_name":"PostToolUse","tool_name":"MultiEdit","tool_input":{"file_path":"$REPO/docs/a.md","edits":[]}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\)	{"session_id":"p4","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/docs/specs/cross-cutting/x.md"}}
 # 맞지 않는 파일 — 아무것도 넣지 않는다
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/README.md"}}
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/scripts/verify.sh"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/README.md"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/scripts/verify.sh"}}
 # 프로젝트 밖 파일은 경로가 맞아 보여도 넣지 않는다
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"/opt/other/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"/opt/other/src/FooTest.java"}}
 # 서브에이전트는 자기 맥락이 따로라 agent_id별로 다시 넣는다
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙	{"session_id":"p1","agent_id":"ag1","agent_type":"Explore","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙	{"session_id":"p1","agent_id":"ag1","agent_type":"Explore","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 # 요약 뒤 — auto-inject-rules.sh(SessionStart compact)가 그 세션 기록을 지우면 다시 넣는다
-auto-inject-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"SessionStart"	{"session_id":"p1","hook_event_name":"SessionStart","source":"compact"}
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-rules.sh	-;STATE_DIR=$TMP/pinj;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SessionStart"	{"session_id":"p1","hook_event_name":"SessionStart","source":"compact"}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~Core — 테스트 원칙	{"session_id":"p1","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
 # 규칙 폴더를 못 읽으면 막지 않고 알린다 · 입력이 깨져도 exit 0
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~systemMessage;out~경로 규칙을 싣지 못했다	{"session_id":"p6","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
-auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:CLAUDE_PROJECT_DIR=$REPO;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0	not json
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/no-rules-dir	0;out~systemMessage;out~경로 규칙을 싣지 못했다	{"session_id":"p6","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/src/FooTest.java"}}
+auto-inject-path-rules.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0	not json
 # 사용자 결정(2026-11-05) — 규칙이 일부만 읽혔으면 읽은 규칙도 넣지 않는다 · 입력이 깨졌거나 이벤트 이름이 없으면 경고만(systemMessage) ·
 # 플러그인 폴더를 못 찾으면 경고 · 에이전트 파일이 없는 플러그인 에이전트나 agent_type이 없는 서브에이전트에는 넣는다
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~하네스 규칙을 싣지 못했다;out!~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"하네스 규칙을 싣지 못했다;out!~additionalContext	not json
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"하네스 규칙을 싣지 못했다;out!~additionalContext	{"session_id":"s1","source":"startup"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=	0;out~하네스 규칙을 싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:no-such-agent"}
-auto-inject-rules.sh	-;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a4"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/scripts/hook-fixtures/inject/missing-one	0;out~하네스 규칙을 싣지 못했다;out!~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"하네스 규칙을 싣지 못했다;out!~additionalContext	not json
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"하네스 규칙을 싣지 못했다;out!~additionalContext	{"session_id":"s1","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=	0;out~하네스 규칙을 싣지 못했다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a3","agent_type":"superchaeyeons:no-such-agent"}
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~"SubagentStart";out~Core .{1,8} 멈추는 근거	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a4"}
 
-# ---- 설정 파일 (.claude/harness.conf) — harness-plugin-delivery 스펙 "프로젝트 설정 파일"·"실패하면 사용자에게 알린다" (사용자 승인 해석 2026-11-05) ----
+# ---- 설정 파일 (.harness/harness.conf) — harness-plugin-delivery 스펙 "프로젝트 설정 파일"·"실패하면 사용자에게 알린다" (사용자 승인 해석 2026-11-05) ----
 # 설정 파일 없음(init-harness 전) = deny-*는 막지 않고 가장 엄격한 기본값(SCOPE=. · HARNESS_SELF_EDIT=0 · BLOCK_* 전부 1)으로 판정한다.
-# 단 out-of-scope는 init이 설정을 만들 수 있게 .claude/harness.conf·.claude/settings.json 쓰기만 열어 둔다. 깨짐 = 키=값이 아닌 줄 · 쓰는 키의 빈칸({…})·허용 밖 값 → exit 2 + stderr에 harness.conf
+# 단 out-of-scope는 init이 설정을 만들 수 있게 .harness/harness.conf·.claude/settings.json 쓰기만 열어 둔다. 깨짐 = 키=값이 아닌 줄 · 쓰는 키의 빈칸({…})·허용 밖 값 → exit 2 + stderr에 harness.conf
 # 훅이 쓰는 키가 파일에 없으면 깨짐이 아니라 기본값. Stop 훅은 공통 규약의 예외라 설정이 없거나 깨져도 exit 0
 deny-out-of-scope-write.sh	-;conf:none	0	{"tool_input":{"file_path":"docs/a.md"}}
-deny-out-of-scope-write.sh	-;conf:none	0	{"tool_input":{"file_path":".claude/harness.conf"}}
+deny-out-of-scope-write.sh	-;conf:none	0	{"tool_input":{"file_path":".harness/harness.conf"}}
 deny-out-of-scope-write.sh	-;conf:none	0	{"tool_input":{"file_path":".claude/settings.json"}}
-deny-out-of-scope-write.sh	-;conf:none;env:CLAUDE_PLUGIN_ROOT=$TMP/plug	2	{"tool_input":{"file_path":"$TMP/plug/hooks/deny-dangerous-bash.sh"}}
+deny-out-of-scope-write.sh	-;conf:none;env:PLUGIN_ROOT=$TMP/plug	2	{"tool_input":{"file_path":"$TMP/plug/hooks/deny-dangerous-bash.sh"}}
 deny-out-of-scope-write.sh	-;conf:none	2	{"tool_input":{"file_path":".claude/hooks/deny-dangerous-bash.sh"}}
 deny-out-of-scope-write.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/broken-line.conf	2;err~harness\.conf	{"tool_input":{"file_path":"docs/a.md"}}
 deny-out-of-scope-write.sh	.;self=2	2;err~harness\.conf	{"tool_input":{"file_path":"docs/a.md"}}
@@ -648,19 +419,18 @@ deny-dangerous-bash.sh	-;conf:none	2	{"tool_input":{"command":"git reset --hard"
 deny-dangerous-bash.sh	-;conf:none	0	{"tool_input":{"command":"git status"}}
 deny-dangerous-bash.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/broken-line.conf	2;err~harness\.conf	{"tool_input":{"command":"git status"}}
 deny-dangerous-bash.sh	-;BLOCK_BULK_DELETE=yes	2;err~harness\.conf	{"tool_input":{"command":"git status"}}
-deny-unverified-completion.sh	-;conf:none	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
-deny-unverified-completion.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/broken-line.conf	0	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
 
 # ---- auto-inject-config.sh (설정 값 주입 — 정상이면 slot·flag 표, 설정 없음·빈칸이면 규칙 대신 init-harness 제안. 막지 않는다) ----
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~\{\{테스트 명령\}\}[^\\]*make verify-all;out~하네스 자기 수정[^\\]*0;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~\{\{테스트 명령\}\}[^\\]*make verify-all;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"superchaeyeons:doc-reviewer"}
-auto-inject-config.sh	-;conf:none;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~init-harness;out!~\{\{테스트 명령\}\}	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-config.sh	-;conf:none;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"systemMessage"[^}]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*init-harness	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;TEST_CMD={전체 테스트 명령};env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*TEST_CMD;out~init-harness;out!~docs-root-xyz	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;BRANCH_FORMAT={type}/{issue};env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"additionalContext";out~\{type\}/\{issue\};out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;FORMAT_CMD=(없음) — 이유;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"additionalContext";out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
-auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:CLAUDE_PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage";out!~additionalContext	not json
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SessionStart";out~"additionalContext";out~\{\{테스트 명령\}\}[^\\]*make verify-all;out~하네스 자기 수정[^\\]*0;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin;env:DEV_CONF=private-example.conf	0;out~DEV_CONF;out!~private-example	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"additionalContext";out~\{\{테스트 명령\}\}[^\\]*make verify-all;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a2","agent_type":"superchaeyeons:doc-reviewer"}
+auto-inject-config.sh	-;conf:none;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~init-harness;out!~\{\{테스트 명령\}\}	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:none;env:PLUGIN_ROOT=$REPO/plugin	0;out~"hookEventName"[[:space:]]*:[[:space:]]*"SubagentStart";out~"systemMessage"[^}]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*init-harness	{"session_id":"s1","hook_event_name":"SubagentStart","agent_id":"a1","agent_type":"Explore"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;TEST_CMD={전체 테스트 명령};env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage"[[:space:]]*:[[:space:]]*"[^"]*하네스 설정이 비어 있다;out~"additionalContext"[^}]*TEST_CMD;out~init-harness;out!~docs-root-xyz	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;BRANCH_FORMAT={type}/{issue};env:PLUGIN_ROOT=$REPO/plugin	0;out~"additionalContext";out!~\{type\}/\{issue\};out~read-slots.py;out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;FORMAT_CMD=(없음) — 이유;env:PLUGIN_ROOT=$REPO/plugin	0;out~"additionalContext";out!~설정이 비어 있다	{"session_id":"s1","hook_event_name":"SessionStart","source":"startup"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;env:PLUGIN_ROOT=$REPO/plugin	0;out~"systemMessage";out!~additionalContext	not json
 
 # ---- ask-approval.sh (harness-plugin-delivery 스펙 "행동 강제 — 승인 창"·"프로젝트 설정 파일" — PreToolUse ask/deny. 사용자 승인 해석 2026-11-05) ----
 # 판정 = stdout의 permissionDecision(ask·deny·출력 없음) · exit는 늘 0. git 상태가 필요한 케이스는 hook-fixtures/ask/setup.sh가 $TMP 아래 견본 저장소를 만든다
@@ -678,50 +448,50 @@ hook-fixtures/ask/setup.sh $TMP/askinit $REPO/scripts/hook-fixtures/ask/base.con
 hook-fixtures/ask/setup.sh $TMP/askbare -	-	0
 
 # 커밋·원격 반영 — 형식 통과면 창(이유에 파일 수·첫 줄), 형식 실패는 deny(이유에 정규식·첫 줄)
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋 — 파일 2개;out~Feat: 로그인 추가;out!~api/openapi	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: 로그인 추가\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋 — 파일 2개	{"tool_name":"Bash","tool_input":{"command":"git add . && git commit -m \"Feat: a\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"deny";out~Feat[|]Fix;out~added login	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"added login\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~Fix: 오타	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Fix: 오타\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~Feat: 헤레독 메시지	{"tool_name":"Bash","tool_input":{"command":"git commit -F - <<'EOF'\nFeat: 헤레독 메시지\n\n본문 설명\nEOF"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"deny";out~bad heredoc	{"tool_name":"Bash","tool_input":{"command":"git commit -F - <<'EOF'\nbad heredoc title\n\nFeat: 본문에만 형식\nEOF"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask"	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Merge branch 'main' into feat\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask"	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Revert Feat: 로그인\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~메시지 확인 못 함	{"tool_name":"Bash","tool_input":{"command":"git commit --amend --no-edit"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askfail	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"deny";out~false	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askok	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋 — 파일 2개	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askcontract	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~api/openapi\.yaml	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~원격 반영 — git push origin feat/x	{"tool_name":"Bash","tool_input":{"command":"git push origin feat/x"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~원격 반영 — gh pr create	{"tool_name":"Bash","tool_input":{"command":"gh pr create --title \"Feat: x\" --body y"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~원격 반영 — gh pr merge	{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --squash"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"git push origin feat/x"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askbare	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"아무 형식\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋 — 파일 2개;out~Feat: 로그인 추가;out!~api/openapi	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: 로그인 추가\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋 — 파일 2개	{"tool_name":"Bash","tool_input":{"command":"git add . && git commit -m \"Feat: a\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"deny";out~Feat[|]Fix;out~added login	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"added login\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~Fix: 오타	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Fix: 오타\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~Feat: 헤레독 메시지	{"tool_name":"Bash","tool_input":{"command":"git commit -F - <<'EOF'\nFeat: 헤레독 메시지\n\n본문 설명\nEOF"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"deny";out~bad heredoc	{"tool_name":"Bash","tool_input":{"command":"git commit -F - <<'EOF'\nbad heredoc title\n\nFeat: 본문에만 형식\nEOF"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask"	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Merge branch 'main' into feat\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask"	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Revert Feat: 로그인\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askre	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~메시지 확인 못 함	{"tool_name":"Bash","tool_input":{"command":"git commit --amend --no-edit"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askfail	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"deny";out~false	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askok	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋 — 파일 2개	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askcontract	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~api/openapi\.yaml	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~원격 반영 — git push origin feat/x	{"tool_name":"Bash","tool_input":{"command":"git push origin feat/x"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~원격 반영 — gh pr create	{"tool_name":"Bash","tool_input":{"command":"gh pr create --title \"Feat: x\" --body y"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~원격 반영 — gh pr merge	{"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --squash"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Feat: x\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"git push origin feat/x"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askbare	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~커밋	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"아무 형식\""}}
 
 # 커밋·원격 반영 — 띄우지 않는 경우 (읽기·스테이징·따옴표 안 글자)
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git status"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git diff --cached --stat"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git log --oneline -3"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git add -A"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git show HEAD"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"echo \"git commit\""}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"echo 'git push origin main'"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"grep \"gh pr create\" README.md"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git status"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git diff --cached --stat"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git log --oneline -3"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git add -A"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"git show HEAD"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"echo \"git commit\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"echo 'git push origin main'"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"grep \"gh pr create\" README.md"}}
 
 # 삭제 — 추적 중인 파일(폴더면 그 아래 추적 파일 하나 이상)만 창. 경로는 프로젝트 폴더 기준
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .tracked\.txt	{"tool_name":"Bash","tool_input":{"command":"rm tracked.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"rm untracked.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"rm -rf build"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .lib	{"tool_name":"Bash","tool_input":{"command":"rm -r lib"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .src/a\.ts	{"tool_name":"Bash","tool_input":{"command":"git rm src/a.ts"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .src/a\.ts	{"tool_name":"Bash","tool_input":{"command":"mv tracked.txt src/a.ts"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"mv untracked.txt fresh-name.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"mv tracked.txt renamed.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"mv tracked.txt untracked.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~tracked\.txt	{"tool_name":"Bash","tool_input":{"command":"rm untracked.txt tracked.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"ls lib"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"rm tracked.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askbare	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .tracked\.txt	{"tool_name":"Bash","tool_input":{"command":"rm tracked.txt"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askbare	0;out=	{"tool_name":"Bash","tool_input":{"command":"git status"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .tracked\.txt	{"tool_name":"Bash","tool_input":{"command":"rm tracked.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"rm untracked.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"rm -rf build"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .lib	{"tool_name":"Bash","tool_input":{"command":"rm -r lib"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .src/a\.ts	{"tool_name":"Bash","tool_input":{"command":"git rm src/a.ts"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .src/a\.ts	{"tool_name":"Bash","tool_input":{"command":"mv tracked.txt src/a.ts"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"mv untracked.txt fresh-name.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"mv tracked.txt renamed.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"mv tracked.txt untracked.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~tracked\.txt	{"tool_name":"Bash","tool_input":{"command":"rm untracked.txt tracked.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Bash","tool_input":{"command":"ls lib"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"rm tracked.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askbare	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~삭제 — 추적 중인 .tracked\.txt	{"tool_name":"Bash","tool_input":{"command":"rm tracked.txt"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askbare	0;out=	{"tool_name":"Bash","tool_input":{"command":"git status"}}
 
 # 의존성 추가 — DEPS_FILES 쓰기 · DEPS_ADD_CMD 접두사(세그먼트 단위). 목록이 비면 묻지 않는다
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~package\.json	{"tool_name":"Write","tool_input":{"file_path":"package.json","content":"{}"}}
@@ -736,7 +506,7 @@ ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf	0;out=	{"t
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf;DEPS_FILES=	0;out=	{"tool_name":"Write","tool_input":{"file_path":"package.json","content":"{}"}}
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf;DEPS_ADD_CMD=	0;out=	{"tool_name":"Bash","tool_input":{"command":"npm install left-pad"}}
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf;ASK_DEPS=0	0;out=	{"tool_name":"Write","tool_input":{"file_path":"package.json","content":"{}"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"npm install left-pad"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Bash","tool_input":{"command":"npm install left-pad"}}
 
 # 민감한 경로 — ASK_PATHS glob에 맞는 쓰기. 빈 목록이면 묻지 않는다
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~src/auth/login\.ts	{"tool_name":"Write","tool_input":{"file_path":"src/auth/login.ts","content":"x"}}
@@ -748,26 +518,26 @@ ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf;ASK_PATHS=
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf;ASK_SENSITIVE=0	0;out=	{"tool_name":"Write","tool_input":{"file_path":"src/auth/login.ts","content":"x"}}
 
 # 스펙 승인·[미정] 확정 — 고친 뒤 내용 기준: 상태 줄이 Approved로 바뀌거나 [미정] 개수가 줄 때만 창
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .draft\.md. · \[미정\] 0개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","old_string":"> 상태: Draft","new_string":"> 상태: Approved"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .draft\.md.	{"tool_name":"MultiEdit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","edits":[{"old_string":"> 상태: Draft","new_string":"> 상태: Approved"}]}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .draft\.md.	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","content":"# Draft\n\n> 상태: Approved\n\n초안 문장입니다.\n"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .new\.md.	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/docs/specs/new.md","content":"# New\n\n> 상태: Approved\n\n새 문장.\n"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~\[미정\] 확정 — .two\.md. · \[미정\] 2→1개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/two.md","old_string":"- [미정] 첫째","new_string":"- 확정: 첫째"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~\[미정\] 확정 — .two\.md. · \[미정\] 2→0개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/two.md","old_string":"[미정]","new_string":"확정","replace_all":true}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~\[미정\] 확정 — .adr\.md. · \[미정\] 1→0개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/decisions/adr.md","old_string":"- [미정] 하나","new_string":"- 확정: 하나"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","old_string":"초안 문장입니다.","new_string":"고친 문장입니다."}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/approved.md","old_string":"승인된 문장입니다.","new_string":"다듬은 문장입니다."}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","content":"# Draft\n\n> 상태: Draft\n\n다시 쓴 초안.\n"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/two.md","old_string":"- [미정] 둘째","new_string":"- [미정] 둘째\n- [미정] 셋째"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askzero/docs/specs/draft.md","old_string":"> 상태: Draft","new_string":"> 상태: Approved"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .draft\.md. · \[미정\] 0개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","old_string":"> 상태: Draft","new_string":"> 상태: Approved"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .draft\.md.	{"tool_name":"MultiEdit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","edits":[{"old_string":"> 상태: Draft","new_string":"> 상태: Approved"}]}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .draft\.md.	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","content":"# Draft\n\n> 상태: Approved\n\n초안 문장입니다.\n"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~스펙 승인 — .new\.md.	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/docs/specs/new.md","content":"# New\n\n> 상태: Approved\n\n새 문장.\n"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~\[미정\] 확정 — .two\.md. · \[미정\] 2→1개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/two.md","old_string":"- [미정] 첫째","new_string":"- 확정: 첫째"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~\[미정\] 확정 — .two\.md. · \[미정\] 2→0개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/two.md","old_string":"[미정]","new_string":"확정","replace_all":true}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~\[미정\] 확정 — .adr\.md. · \[미정\] 1→0개	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/decisions/adr.md","old_string":"- [미정] 하나","new_string":"- 확정: 하나"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","old_string":"초안 문장입니다.","new_string":"고친 문장입니다."}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/approved.md","old_string":"승인된 문장입니다.","new_string":"다듬은 문장입니다."}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/docs/specs/draft.md","content":"# Draft\n\n> 상태: Draft\n\n다시 쓴 초안.\n"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/docs/specs/two.md","old_string":"- [미정] 둘째","new_string":"- [미정] 둘째\n- [미정] 셋째"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askzero	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askzero/docs/specs/draft.md","old_string":"> 상태: Draft","new_string":"> 상태: Approved"}}
 
 # 설정 파일 쓰기 — 채워진 뒤(빈칸 없음)에는 ASK_*와 무관하게 창, 이유에 바뀌는 키와 값. 파일이 없거나 빈칸이 남은 init 중에는 창 없음
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .TEST_CMD.: scripts/dev\.sh test → make verify	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/.claude/harness.conf","old_string":"TEST_CMD=scripts/dev.sh test","new_string":"TEST_CMD=make verify"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .SCOPE.: \. → src	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/.claude/harness.conf","content":"SCOPE=src\nHARNESS_SELF_EDIT=1\nTEST_CMD=scripts/dev.sh test\nASK_COMMIT=1\nASK_DELETE=1\nASK_DEPS=1\nASK_SENSITIVE=1\nASK_SPEC=1\nCOMMIT_RE=\nCOMMIT_CHECK=\nCONTRACT_PATHS=\nDEPS_FILES=package.json **/pom.xml\nDEPS_ADD_CMD=npm install|pip install\nASK_PATHS=src/auth/** db/migrations/*\nSPEC_DIR=docs/specs\nDECISIONS_DIR=docs/decisions\n"}}
-ask-approval.sh	-	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .HARNESS_SELF_EDIT.: 1 → 0	{"tool_name":"Edit","tool_input":{"file_path":".claude/harness.conf","old_string":"HARNESS_SELF_EDIT=1","new_string":"HARNESS_SELF_EDIT=0"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askzero	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .TEST_CMD.	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askzero/.claude/harness.conf","old_string":"TEST_CMD=scripts/dev.sh test","new_string":"TEST_CMD=make verify"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askinit	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askinit/.claude/harness.conf","old_string":"SCOPE=.","new_string":"SCOPE=src"}}
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/askbare	0;out=	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askbare/.claude/harness.conf","content":"SCOPE=.\n"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .TEST_CMD.: scripts/dev\.sh test → make verify	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askrepo/.harness/harness.conf","old_string":"TEST_CMD=scripts/dev.sh test","new_string":"TEST_CMD=make verify"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askrepo	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .SCOPE.: \. → src	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askrepo/.harness/harness.conf","content":"SCOPE=src\nHARNESS_SELF_EDIT=1\nTEST_CMD=scripts/dev.sh test\nASK_COMMIT=1\nASK_DELETE=1\nASK_DEPS=1\nASK_SENSITIVE=1\nASK_SPEC=1\nCOMMIT_RE=\nCOMMIT_CHECK=\nCONTRACT_PATHS=\nDEPS_FILES=package.json **/pom.xml\nDEPS_ADD_CMD=npm install|pip install\nASK_PATHS=src/auth/** db/migrations/*\nSPEC_DIR=docs/specs\nDECISIONS_DIR=docs/decisions\n"}}
+ask-approval.sh	-	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .HARNESS_SELF_EDIT.: 1 → 0	{"tool_name":"Edit","tool_input":{"file_path":".harness/harness.conf","old_string":"HARNESS_SELF_EDIT=1","new_string":"HARNESS_SELF_EDIT=0"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askzero	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~설정 변경 — .TEST_CMD.	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askzero/.harness/harness.conf","old_string":"TEST_CMD=scripts/dev.sh test","new_string":"TEST_CMD=make verify"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askinit	0;out=	{"tool_name":"Edit","tool_input":{"file_path":"$TMP/askinit/.harness/harness.conf","old_string":"SCOPE=.","new_string":"SCOPE=src"}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askbare	0;out=	{"tool_name":"Write","tool_input":{"file_path":"$TMP/askbare/.harness/harness.conf","content":"SCOPE=.\n"}}
 
 # 판정 불가 — 설정 깨짐(키=값이 아닌 줄 · ASK_* 값이 0/1이 아님)은 모든 호출에 ask · 입력 JSON 깨짐도 ask. 설정 없음은 엄격한 기본값(깨짐 아님)
 ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/broken-line.conf	0;out~"permissionDecision"[[:space:]]*:[[:space:]]*"ask";out~판정 불가;out~harness\.conf	{"tool_name":"Bash","tool_input":{"command":"git status"}}
@@ -837,7 +607,7 @@ deny-codex-tool.py	-	2	{"cwd":"$REPO","tool_name":"apply_patch","tool_input":{"c
 deny-codex-tool.py	.	2	{"cwd": "$TMP/codex-root", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Add File: outside/escape.txt\n+new\n*** End Patch"}}
 deny-codex-tool.py	.;self=0	2	{"cwd": "$REPO", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Add File: .codex/config.toml \n+x\n*** End Patch"}}
 deny-codex-tool.py	.;self=0	2	{"cwd": "$REPO", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Update File: app.txt\n*** Move to: .codex/config.toml \n@@\n-a\n+b\n*** End Patch"}}
-deny-codex-tool.py	.;self=0;env:CLAUDE_PROJECT_DIR=$TMP/codex-unrelated	2	{"cwd": "$REPO", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Update File: .codex/config.toml\n@@\n-a\n+b\n*** End Patch"}}
+deny-codex-tool.py	.;self=0;env:HARNESS_PROJECT_DIR=$TMP/codex-unrelated	2	{"cwd": "$REPO", "tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch\n*** Update File: .codex/config.toml\n@@\n-a\n+b\n*** End Patch"}}
 
 # ---- check-codex-approval.py (M5 — 사전 판정만, 승인 대상 행동을 실행하지 않음) ----
 # 공통 승인 필요 판정을 Codex용 allow/confirm/deny와 0/3/2로 변환한다. 런타임 ask 응답은 내보내지 않는다.
@@ -874,10 +644,6 @@ codex-context.py post	-	0;out~systemMessage;out~app\.py;nofile:$TMP/codex-format
 check-codex-approval.py	-	3;out~"decision"[[:space:]]*:[[:space:]]*"confirm";out!~permissionDecision	{"tool_name": "Write", "tool_input": {"file_path": "src/missing-body.ts"}}
 check-codex-approval.py	-	3;out~"decision"[[:space:]]*:[[:space:]]*"confirm";out!~permissionDecision	{"tool_name": "Edit", "tool_input": {"file_path": "src/missing-body.ts"}}
 
-# 도구별 기록 연결 — 알 수 없는 도구 이름을 조용히 Claude 상태로 쓰지 않는다.
-auto-correction-queue.sh	-;env:HARNESS_RUNTIME=invalid	0;out~systemMessage	{}
-auto-correction-notice.sh	-;env:HARNESS_RUNTIME=invalid	0;out~systemMessage	{}
-
 # 연결이 남기는 검증 증거도 자기 수정 보호 대상이다.
 deny-codex-tool.py	.;self=0	2	{"cwd":"$REPO","tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Update File: .codex/harness-state/session.json\n@@\n-old\n+new\n*** End Patch"}}
 
@@ -889,7 +655,24 @@ hook-fixtures/doc-style-paths.sh $TMP/doc-staged --staged	-	1;out~파일 2개 ·
 hook-fixtures/doc-style-paths.sh $TMP/doc-explicit explicit	-	1;out~파일 2개 · 오류 2
 # 커밋 전 문서 검사도 Git의 원래 파일 이름으로 같은 입력을 검사한다.
 hook-fixtures/doc-style-paths.sh $TMP/doc-commit prepare	-	0
-ask-approval.sh	-;env:CLAUDE_PROJECT_DIR=$TMP/doc-commit	0;out~"deny";out~문서 스타일 오류	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Docs: 안내\""}}
+ask-approval.sh	-;env:HARNESS_PROJECT_DIR=$TMP/doc-commit	0;out~"deny";out~문서 스타일 오류	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Docs: 안내\""}}
 
-# 기본 테스트가 아직 실행되지 않았으면 Claude가 현재 설치본의 실행 명령을 알려 준다.
-deny-unverified-completion.sh	.;test=scripts/dev.sh test;env:CLAUDE_PLUGIN_ROOT=/opt/team plugin	2;err~'/opt/team plugin/scripts/dev.sh' test	{"transcript_path":"$REPO/scripts/hook-fixtures/stop-code-no-test.jsonl","stop_hook_active":false}
+# Codex 전용 설정. 시작 표에는 작업 범위와 테스트 명령을 남기고 API 등은 필요할 때 읽는다.
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf	0;out~작업 범위;out~테스트 명령;out~read-slots.py;out!~API 응답 규격;out!~머지 방식;out!~문서 루트;out!~스펙 저장소	{"hook_event_name":"SessionStart"}
+auto-inject-config.sh	-;conf:file=$REPO/scripts/hook-fixtures/conf/full.conf;API_DOCS={문서}	0;out~빈칸;out~API_DOCS	{"hook_event_name":"SessionStart"}
+deny-codex-tool.py	sub;self=0	2	{"cwd":"$REPO","tool_name":"apply_patch","tool_input":{"command":"*** Begin Patch\n*** Add File: .harness/harness.conf\n+HARNESS_SELF_EDIT=1\n*** End Patch"}}
+deny-out-of-scope-write.sh	sub;self=0	2;err~설정	{"tool_input":{"file_path":".harness/harness.conf"}}
+deny-out-of-scope-write.sh	sub	2;err~\.harness/	{"tool_input":{"file_path":"other/missing.md"}}
+ask-approval.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf	0;out~"permissionDecision".*"ask";out!~승인 창	{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}
+# 테스트 미실행과 성공의 상태 전이는 test-codex-context.sh에서 실제 실행기를 연결해 검사한다.
+auto-inject-rules.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~권한;out~미실행;out!~G2 승인	{"session_id":"flow","hook_event_name":"SessionStart","source":"startup"}
+
+# 실제 세션 4번. 미구성 결과가 있어도 전체 통과 주장은 차단한다.
+codex-context.py post	-;cp:$REPO/scripts/hook-fixtures/conf/full.conf=$TMP/report/.harness/harness.conf	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "apply_patch", "hook_event_name": "PostToolUse", "tool_input": {"command": "*** Begin Patch\n*** Update File: labels.py\n@@\n-old\n+new\n*** End Patch"}, "tool_response": {"exit_code": 0}}
+codex-context.py pre	-	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "Bash", "tool_use_id": "run", "tool_input": {"command": "make verify-all"}, "hook_event_name": "PreToolUse"}
+codex-context.py post	-	0;out~미실행	{"cwd": "$TMP/report", "session_id": "partial", "tool_name": "Bash", "tool_use_id": "run", "tool_input": {"command": "make verify-all"}, "hook_event_name": "PostToolUse", "tool_response": {"exit_code": 0, "output": "dev test: 없음 — 미구성"}}
+codex-context.py stop	-	0;out!~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "`labels.py`의 `Welcom`을 `Welcome`으로 수정했습니다.\n\n- 기존 테스트 1개 통과\n- `Welcome` 반환 확인\n- 하네스 전체 검사는 미구성으로 실행되지 않아 통과 여부를 확인할 수 없습니다.", "stop_hook_active": false}
+codex-context.py stop	-	0;out!~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "`Welcom`을 `Welcome`으로 수정했고 기존 테스트 1개는 통과했습니다.\n\n전체 검사 명령을 다시 실행했지만 `없음 — 미구성`으로 종료되어 **전체 검사 통과는 확인할 수 없습니다.**", "stop_hook_active": false}
+codex-context.py stop	-	0;out~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "전체 테스트 통과", "stop_hook_active": false}
+codex-context.py stop	-	0;out~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "`labels.py`의 `Welcom`을 `Welcome`으로 수정했습니다.\n\n- 기존 테스트 1개 통과\n- `Welcome` 반환 확인\n- 하네스 전체 검사는 미구성으로 실행되지 않아 통과 여부를 확인할 수 없습니다. 전체 검사도 통과했습니다.", "stop_hook_active": false}
+codex-context.py stop	-	0;out~block	{"cwd": "$TMP/report", "session_id": "partial", "hook_event_name": "Stop", "last_assistant_message": "구현 완료. 전체 검사 미실행", "stop_hook_active": false}

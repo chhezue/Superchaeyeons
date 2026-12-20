@@ -22,7 +22,7 @@
 # JSON 훅들과 같은 이유로 python3에 의존한다 (BSD awk는 한글 글자 수를 세지 못한다).
 
 set -u
-# 패턴은 플러그인 폴더, 검사할 문서는 프로젝트 — Bash 도구에는 CLAUDE_PROJECT_DIR가 없어 git 최상위(없으면 현재 폴더)로 잡는다
+# 패턴은 플러그인 폴더, 검사할 문서는 프로젝트 — Bash 도구에는 HARNESS_PROJECT_DIR가 없어 git 최상위(없으면 현재 폴더)로 잡는다
 plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$repo_root"

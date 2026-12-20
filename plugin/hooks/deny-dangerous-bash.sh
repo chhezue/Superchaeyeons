@@ -1,14 +1,12 @@
 #!/bin/bash
-# Blocks destructive shell commands. Registered in plugin/hooks/hooks.json (PreToolUse/Bash, onFailure: block).
-# Hook input: JSON with "tool_input.command" field on stdin (Claude Code PreToolUse schema).
+# Hook input: JSON with "tool_input.command" field on stdin (Codex PreToolUse schema).
 # 실제로 실행되는 부분만 검사한다 — 따옴표·heredoc·주석 안의 글자는 데이터로 보고, 그 글자가 실행되는 자리
 # (bash/sh -c 인자 · eval · ssh 뒤 · SQL 클라이언트 인자 · $(…)·백틱 · 셸·SQL·런타임이 받는 heredoc·파이프 · 런타임 코드의 셸 호출 줄)는 다시 검사한다.
 # 셸 문법을 해석하지 못하면(닫히지 않은 따옴표 등) 명령 원문 전체를 대조한다 — 지금보다 덜 막는 경로가 생기지 않게.
 
 # 훅 공통 규약: 판정 불가(JSON 깨짐·command 키 없음·빈 입력·python3 없음) = 차단. scripts/test-hooks.sh가 케이스 파일로 판정한다.
 
-# 묶음별 처리 — 설정 키 BLOCK_*(.claude/harness.conf) 1: 이 훅이 막는다 · 0: 이 훅은 보지 않고 Claude Code 권한 체계
-# (permissions.deny · 권한 확인 · auto mode 판정기)에 맡긴다. 0으로 바꾸면 .claude/settings.json permissions.deny의 같은 묶음 줄도 빼야
+# 묶음별 처리 — 설정 키 BLOCK_*(.harness/harness.conf) 1: 이 훅이 막는다 · 0: 이 훅은 보지 않고 Codex 권한 체계
 # 실제로 풀린다. 값은 사용자가 정한다. 설정 파일이 없거나 키가 없으면 1(막기), 깨졌으면 판정 불가로 막는다.
 #   BLOCK_FORCE_PUSH   # 원격 이력 덮어쓰기 — force push
 #   BLOCK_BULK_DELETE  # 파일 대량 삭제 — rm -rf · find -delete · find -exec rm (0이어도 루트·홈·현재 폴더 통째 삭제는 막는다)
@@ -17,11 +15,12 @@
 #   BLOCK_DATA_DELETE  # 데이터 저장소 삭제 — SQL DROP · compose down -v · 볼륨 삭제
 #   BLOCK_SYSTEM       # 시스템 위험 — curl|sh · chmod -R 777 · dd of=/dev/
 
-# ---- 프로젝트 설정 .claude/harness.conf -------------------------------------------
+# ---- 프로젝트 설정 .harness/harness.conf -------------------------------------------
 # 값은 훅 본문이 아니라 프로젝트 설정 파일에 있다 — 플러그인은 모든 프로젝트가 같은 훅 파일을 쓴다. 키·뜻은 플러그인
 # scripts/harness-keys.txt, 값 규칙은 skills/init-harness/references/harness-conf.md. 파일이 없으면(init 전) 가장 엄격한
 # 기본값, 쓰는 키가 없으면 그 키만 기본값, 깨졌으면(키=값이 아닌 줄 · 쓰는 키가 빈칸 {…}이거나 허용 밖 값) conf_bad에 이유를 둔다.
-conf_path="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.claude/harness.conf"
+conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.harness/harness.conf"
+if [ ! -e "$conf_path" ] && [ ! -L "$conf_path" ]; then conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.claude/harness.conf"; fi
 conf_keys=" "; conf_bad=""; conf_found=0
 if [ -f "$conf_path" ]; then
 	conf_found=1
@@ -46,7 +45,7 @@ for k in BLOCK_FORCE_PUSH BLOCK_BULK_DELETE BLOCK_GIT_DISCARD BLOCK_CHECK_BYPASS
   conf_use "$k" 1 '^[01]$'
 done
 if [ -n "$conf_bad" ]; then
-  echo "하네스 설정(.claude/harness.conf)을 해석하지 못해 명령을 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 init-harness로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
+  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 명령을 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 init-harness로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
   exit 2
 fi
 
@@ -686,7 +685,7 @@ ok)
 block$'\t'*)
   rest="${verdict#block$'\t'}"
   const="${rest%%$'\t'*}"; label="${rest#*$'\t'}"
-  echo "위험한 명령이 차단되었습니다 — 묶음: ${label} (설정 ${const}, .claude/harness.conf). 훅은 구두 승인을 모릅니다 — 변수·eval·별도 스크립트로 감싸 다시 실행하지 말고, 더 안전한 방법을 쓰거나 사용자에게 직접 실행을 요청하세요. 이 묶음을 풀지는 사용자가 정하고 훅 상수를 직접 바꿉니다. 따옴표·heredoc 안의 글자는 검사하지 않으니, 실행할 뜻이 없는 문자열이 bash -c·eval·ssh·셸 파이프에 들어가지 않았는지 보세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
+  echo "위험한 명령이 차단되었습니다 — 묶음: ${label} (설정 ${const}, .harness/harness.conf). 훅은 구두 승인을 모릅니다 — 변수·eval·별도 스크립트로 감싸 다시 실행하지 말고, 더 안전한 방법을 쓰거나 사용자에게 직접 실행을 요청하세요. 이 묶음을 풀지는 사용자가 정하고 훅 상수를 직접 바꿉니다. 따옴표·heredoc 안의 글자는 검사하지 않으니, 실행할 뜻이 없는 문자열이 bash -c·eval·ssh·셸 파이프에 들어가지 않았는지 보세요. Blocked by superchaeyeons 플러그인 hooks/deny-dangerous-bash.sh." >&2
   exit 2
   ;;
 *)

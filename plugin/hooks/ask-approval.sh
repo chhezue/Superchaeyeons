@@ -1,26 +1,25 @@
 #!/bin/bash
-# 승인 창 — 되돌리기 어려운 행동에 사용자 승인 창(permissionDecision "ask")을 띄운다. 에이전트가 흉내 낼 수 없는 승인 통로다.
-# Registered in plugin/hooks/hooks.json (PreToolUse Bash|Write|Edit|MultiEdit|NotebookEdit).
-# harness-plugin-delivery 스펙 "행동 강제 — 승인 창". 범주마다 설정(.claude/harness.conf)의 플래그로 켜고 끈다.
-#   커밋·원격 반영(ASK_COMMIT) — git commit · git push · gh pr create · gh pr merge. git commit은 창 전에 검사한다:
+# Codex 사전 검사기에서 사용하는 내부 판정기다. ask는 사용자 확인이 필요하다는 뜻이다.
+# check-codex-approval.py가 이를 종료 코드 3으로 바꾼다. 대화에서 명시적인 승인을 받는다.
+#   커밋·원격 반영(ASK_COMMIT) — git commit · git push · gh pr create · gh pr merge. git commit은 확인 전에 검사한다:
 #       메시지 첫 줄이 COMMIT_RE에 맞는가(Merge·Revert 제외) · 바뀐 마크다운의 문서 스타일(플러그인 check-doc-style.sh, 오류만) ·
 #       COMMIT_CHECK 명령. 하나라도 실패하면 이유와 함께 막는다(deny). 이유에 스테이징된 파일 수·첫 줄·CONTRACT_PATHS에 맞는 파일
 #   삭제(ASK_DELETE) — rm · git rm 대상, mv가 덮어쓰는 대상이 git이 추적하는 파일이면(폴더는 그 아래 추적 파일이 있으면)
 #   의존성(ASK_DEPS) — DEPS_FILES glob에 맞는 파일 쓰기 · DEPS_ADD_CMD 접두사(| 구분)로 시작하는 명령 세그먼트
 #   민감한 경로(ASK_SENSITIVE) — ASK_PATHS glob에 맞는 파일 쓰기
 #   스펙 승인·[미정] 확정(ASK_SPEC) — SPEC_DIR·DECISIONS_DIR 아래 .md의 상태 줄이 Approved로 바뀌거나 [미정] 개수가 주는 편집
-#   설정 파일 — 채워진(빈칸 없는) .claude/harness.conf를 고치면 늘 창(이유에 바뀌는 키와 값). 없거나 빈칸이 남았으면(init 중) 띄우지 않는다
-# 띄우지 않는 경우도 케이스로 판정한다(scripts/hook-cases.txt) — 창이 잦으면 사람이 보지 않고 누르게 된다.
+#   설정 파일 — 채워진(빈칸 없는) .harness/harness.conf를 고치면 항상 확인(이유에 바뀌는 키와 값). 없거나 빈칸이 남았으면(init 중) 생략한다
+# 확인이 필요 없는 사례도 scripts/hook-cases.txt에서 검사한다.
 # 설정이 없으면 엄격한 기본값(범주 전부 켬 · 목록 비움), 설정이 깨졌거나 입력을 해석하지 못하면(python3 없음 포함) 판정 불가로 ask.
 # 한계: 명령 문자열만 본다. 같은 명령 안의 `git add`는 아직 반영되기 전이라 스테이징 파일 수는 지금 기준이다.
 # Hook input: JSON with "tool_name", "tool_input" on stdin.
 
 ask_raw() { printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' "$1"; exit 0; }
-command -v python3 >/dev/null 2>&1 || ask_raw "판정 불가 — python3가 없어 하네스 승인 창 훅이 명령을 해석하지 못했다"
+command -v python3 >/dev/null 2>&1 || ask_raw "판정 불가 — python3가 없어 하네스 승인 판정기이 명령을 해석하지 못했다"
 
 input=$(cat)
-proj="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}"
-root="${CLAUDE_PLUGIN_ROOT:-${0%/*}/..}"
+proj="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}"
+root="${PLUGIN_ROOT:-${0%/*}/..}"
 
 IFS= read -r -d '' JUDGE <<'PY'
 import fnmatch, json, os, re, shlex, subprocess, sys
@@ -42,7 +41,9 @@ except Exception:
     out("ask", "판정 불가 — 훅 입력을 해석하지 못했다")
 
 # ---- 설정 ----
-CONF_PATH = os.path.join(PROJ, ".claude", "harness.conf")
+CONF_PATH = os.path.join(PROJ, ".harness", "harness.conf")
+if not os.path.lexists(CONF_PATH):
+    CONF_PATH = os.path.join(PROJ, ".claude", "harness.conf")
 BLANK = re.compile(r"^\{[^{}]*\}$")
 conf, conf_found = {}, os.path.isfile(CONF_PATH)
 if conf_found:
@@ -52,12 +53,12 @@ if conf_found:
             continue
         m = re.match(r"^([A-Z][A-Z0-9_]*)=(.*)$", line)
         if not m:
-            out("ask", f"판정 불가 — .claude/harness.conf에 키=값이 아닌 줄이 있다 ({line[:40]})")
+            out("ask", f"판정 불가 — .harness/harness.conf에 키=값이 아닌 줄이 있다 ({line[:40]})")
         conf[m.group(1)] = m.group(2)
 def flag(key):
     v = conf.get(key, "1")
     if v not in ("0", "1"):
-        out("ask", f"판정 불가 — .claude/harness.conf의 {key} 값이 0/1이 아니다 ({v})")
+        out("ask", f"판정 불가 — .harness/harness.conf의 {key} 값이 0/1이 아니다 ({v})")
     return v == "1"
 def value(key):
     v = conf.get(key, "").strip()
@@ -117,8 +118,10 @@ if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
             o, n = e.get("old_string", ""), e.get("new_string", "")
             text = text.replace(o, n) if e.get("replace_all") else text.replace(o, n, 1)
         return text
-    # 설정 파일 — 채워진 뒤에는 늘 창
-    if r == os.path.join(".claude", "harness.conf"):
+    # 설정 파일 — 채워진 뒤에는 항상 확인
+    if r in (".harness/harness.conf", ".claude/harness.conf"):
+        if old is None and conf_found:
+            out("ask", "하네스 설정 이전을 확인하세요")
         if old is None or any(BLANK.match(v.strip()) for v in conf.values()):
             sys.exit(0)
         new = new_content() or ""
@@ -284,5 +287,5 @@ if reasons:
     out("ask", " / ".join(reasons))
 PY
 
-PROJ="$proj" PLUGIN="$root" python3 -I -c "$JUDGE" <<<"$input" || ask_raw "판정 불가 — 하네스 승인 창 훅 내부 오류"
+PROJ="$proj" PLUGIN="$root" python3 -I -c "$JUDGE" <<<"$input" || ask_raw "판정 불가 — 하네스 승인 판정기 내부 오류"
 exit 0

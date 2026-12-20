@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""빈 회고 상태와 같은 설정으로 두 호스트의 실제 SessionStart 추가 지시를 합산한다."""
+"""빈 회고 상태와 같은 설정으로 Codex의 실제 SessionStart 추가 지시를 합산한다."""
 import argparse
 import json
 import os
@@ -11,10 +11,10 @@ import tempfile
 
 
 def measure(plugin, project, runtime):
-    registry = 'hooks.json' if runtime == 'Claude' else 'codex.json'
+    registry = 'codex.json'
     groups = json.loads((plugin / 'hooks' / registry).read_text())['hooks']['SessionStart']
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(project), CLAUDE_PLUGIN_ROOT=str(plugin),
-               PLUGIN_ROOT=str(plugin), TMPDIR=str(project), HARNESS_RUNTIME=runtime.lower())
+    env = dict(os.environ, HARNESS_PROJECT_DIR=str(project), PLUGIN_ROOT=str(plugin),
+               TMPDIR=str(project), HARNESS_RUNTIME=runtime.lower())
     payload = dict(session_id='measure', hook_event_name='SessionStart', source='startup',
                    cwd=str(project), transcript_path=str(project / 'sessions/measure.jsonl'))
     total = stable = 0
@@ -45,10 +45,10 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
         project = Path(tmp).resolve()
         subprocess.run(['git', 'init', '-q', str(project)], check=True)
-        (project / '.claude').mkdir()
+        (project / '.harness').mkdir()
         (project / 'sessions').mkdir()
-        shutil.copyfile(root / '.claude/harness.conf', project / '.claude/harness.conf')
-        for runtime, limit in [('Claude', 16000), ('Codex', 20000)]:
+        shutil.copyfile(root / '.harness/harness.conf', project / '.harness/harness.conf')
+        for runtime, limit in [('Codex', 20000)]:
             total, stable = measure(args.plugin.resolve(), project, runtime)
             print(f'{runtime} 시작 훅 {total} B · 설치 경로 정규화 {stable} B / 상한 {limit} B')
             exceeded |= stable > limit

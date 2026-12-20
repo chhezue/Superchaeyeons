@@ -13,9 +13,9 @@ def report(decision, reason):
 
 
 def main():
-    plugin = Path(os.environ.get('PLUGIN_ROOT') or os.environ.get('CLAUDE_PLUGIN_ROOT')
+    plugin = Path(os.environ.get('PLUGIN_ROOT')
                   or Path(__file__).resolve().parent.parent).resolve()
-    project = Path(os.environ.get('CLAUDE_PROJECT_DIR') or os.getcwd()).resolve()
+    project = Path(os.environ.get('HARNESS_PROJECT_DIR') or os.getcwd()).resolve()
     data = json.load(sys.stdin)
     if data.get('tool_name') not in ('Bash', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'):
         raise ValueError('지원하는 공통 입력으로 제안 내용을 전달해야 합니다')
@@ -39,7 +39,7 @@ def main():
             raise ValueError('모든 편집의 변경 전후 문자열이 필요합니다')
         if tool == 'NotebookEdit':
             raise ValueError('노트북 변경 내용은 명시적으로 확인해야 합니다')
-    env = dict(os.environ, CLAUDE_PROJECT_DIR=str(project), CLAUDE_PLUGIN_ROOT=str(plugin))
+    env = dict(os.environ, HARNESS_PROJECT_DIR=str(project), PLUGIN_ROOT=str(plugin))
     result = subprocess.run(['/bin/bash', str(plugin / 'hooks/ask-approval.sh')],
                             input=json.dumps(data), capture_output=True, text=True,
                             cwd=project, env=env, timeout=600)

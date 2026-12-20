@@ -8,6 +8,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v python3 >/dev/null 2>&1 || { echo 'FAIL: python3 없음' >&2; exit 2; }
 python3 -I - "$repo_root" <<'PY'
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,7 @@ import tomllib
 REPO = Path(sys.argv[1])
 CONFIGURE = REPO / 'plugin/scripts/configure-harness.py'
 ROLES = ('researcher', 'test-writer', 'doc-reviewer')
-COMMON_FILES = ('.claude/harness.conf', 'scripts/dev.conf')
+COMMON_FILES = ('.harness/harness.conf', 'scripts/dev.conf')
 CODEX_FILES = ('.codex/config.toml', '.codex/rules/harness.rules',
                *('.codex/agents/' + role + '.toml' for role in ROLES))
 passed = failed = 0
@@ -60,9 +61,11 @@ class Fixture:
         path.write_bytes(content if isinstance(content, bytes) else content.encode())
         return path
 
-    def run(self, target='both', apply=False, expected=0, project=None, parse=True):
+    def run(self, target='codex', apply=False, expected=0, project=None, parse=True, summary=False):
         args = [sys.executable, '-I', str(CONFIGURE), '--project', str(project or self.root),
                 '--target', target]
+        if summary:
+            args.append('--summary')
         if apply:
             args.append('--apply')
         run = subprocess.run(args, cwd=self.root, env=self.env, text=True, capture_output=True)
@@ -95,6 +98,50 @@ def case(title, body):
             print('  FAIL  ' + title + ' — ' + str(error))
 
 
+def summary_preview(f):
+    for rc in (0, 1):
+        if rc:
+            f.write('.codex/agents/researcher.toml', 'name = "custom"')
+        before = snapshot(f.root)
+        plan = f.run(expected=rc)
+        brief = f.run(summary=True, expected=rc)
+        require(len(json.dumps(brief)) < len(json.dumps(plan)), '요약이 원문보다 큼')
+        for entry in plan['files']:
+            data = entry.pop('content').encode()
+            entry.update(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+        require(brief == plan, '요약에서 변경 경로·충돌·내용 식별값이 다름')
+        f.run(summary=True, apply=True, expected=2, parse=False)
+        require(snapshot(f.root) == before, '요약 중 프로젝트 변경')
+
+
+case('미리보기 요약은 원문과 같은 계획을 보여 주고 적용하지 않는다', summary_preview)
+
+
+def dev_paths(f):
+    f.env.pop('DEV_CONF', None)
+    f.env['DEV_CONF'] = 'temporary.conf'
+    require(f.run()['replan_without_override'], '영구 설정 누락 경고 필요')
+    del f.env['DEV_CONF']
+    permanent = f.run()
+    require(permanent['dev_conf'] == 'scripts/dev.conf' and
+            any(entry['path'] == 'scripts/dev.conf' for entry in permanent['files']), '기본 경로')
+    f.write('dev.conf', 'root')
+    plan = f.run()
+    require(plan['dev_conf'] == 'dev.conf' and not any(
+        item['path'] == 'scripts/dev.conf' for item in plan['files']), '가려질 설정 생성')
+    f.write('scripts/dev.conf', 'existing')
+    require(f.run()['shadowed'] == ['scripts/dev.conf'], '경로 충돌 누락')
+    f.env['DEV_CONF'] = 'custom.conf'
+    plan = f.run(apply=True)
+    require(plan['dev_conf'] == 'custom.conf' and not (f.root / 'custom.conf').exists(),
+            '임시 경로에 쓰기')
+    require((f.root / 'dev.conf').read_text() == 'root' and
+            (f.root / 'scripts/dev.conf').read_text() == 'existing', '기존 파일 손상')
+
+
+case('실행기 설정 우선순위와 보존', dev_paths)
+
+
 def dryrun(f):
     plan = f.run()
     require(plan['files'] and not plan['conflicts'], '새 프로젝트 변경안이 비었거나 충돌함')
@@ -105,8 +152,8 @@ def dryrun(f):
         resolved = (f.root / value).resolve() if not value.is_absolute() else value.resolve()
         require(resolved.is_relative_to(f.root.resolve()), '프로젝트 밖 생성 경로: ' + str(value))
         paths.add(str(resolved.relative_to(f.root.resolve())))
-    require(set(COMMON_FILES + CODEX_FILES + ('.claude/settings.json',)).issubset(paths),
-            'both 변경안에 필요한 파일이 빠짐')
+    require(set(COMMON_FILES + CODEX_FILES).issubset(paths),
+            'Codex 변경안에 필요한 파일이 빠짐')
     require(not list(f.root.iterdir()), 'dry-run이 프로젝트에 파일·폴더를 만듦')
 
 
@@ -114,8 +161,8 @@ case('기본 실행이면 프로젝트를 변경하지 않고 전체 변경안�
 
 
 def common_scaffold(f):
-    f.run(target='claude', apply=True)
-    harness = (f.root / '.claude/harness.conf').read_text()
+    f.run(target='codex', apply=True)
+    harness = (f.root / '.harness/harness.conf').read_text()
     actual_keys = {line.split('=', 1)[0] for line in harness.splitlines()
                    if line and not line.startswith('#') and '=' in line}
     required_keys = {line.split('\t')[0] for line in (REPO / 'plugin/scripts/harness-keys.txt').read_text().splitlines()
@@ -127,19 +174,6 @@ def common_scaffold(f):
 
 
 case('공통 설정이 없는 프로젝트면 키 목록과 dev.conf의 빈칸 골격을 만든다', common_scaffold)
-
-
-def claude_only(f):
-    f.run(target='claude', apply=True)
-    require((f.root / '.claude/settings.json').is_file(), 'Claude 설정이 없음')
-    require(not (f.root / '.codex').exists(), 'Claude만 선택했는데 Codex 파일을 만듦')
-    settings = json.loads((f.root / '.claude/settings.json').read_text())
-    require(settings.get('enabledPlugins', {}).get('superchaeyeons@superchaeyeons') is True,
-            'Claude 플러그인 활성화 설정이 없음')
-    require('superchaeyeons' in settings.get('extraKnownMarketplaces', {}), 'Claude marketplace 설정이 없음')
-
-
-case('Claude만 선택하면 Claude 설정만 생성한다', claude_only)
 
 
 def codex_only(f):
@@ -155,44 +189,17 @@ def codex_only(f):
 case('Codex만 선택하면 공통 값과 Codex 연결 파일만 생성한다', codex_only)
 
 
-def both(f):
-    f.run(apply=True)
-    for rel in COMMON_FILES + CODEX_FILES + ('.claude/settings.json',):
-        require((f.root / rel).is_file(), '양쪽 선택의 파일 누락: ' + rel)
-    require(not (f.root / '.codex/harness.conf').exists(), '공통 설정을 Codex 쪽에 중복 생성함')
-
-
-case('양쪽을 선택하면 공통 값은 한 벌로 두고 도구별 연결을 만든다', both)
-
-
 def preserve_common(f):
     harness = b'# user config\r\nSCOPE=sub\r\nHARNESS_SELF_EDIT=0\r\n'
     dev = b'# custom runner\r\nTEST_CMD=custom verify\r\n'
-    f.write('.claude/harness.conf', harness)
+    f.write('.harness/harness.conf', harness)
     f.write('scripts/dev.conf', dev)
     f.run(apply=True)
-    require((f.root / '.claude/harness.conf').read_bytes() == harness, '기존 공통 설정 바이트가 바뀜')
+    require((f.root / '.harness/harness.conf').read_bytes() == harness, '기존 공통 설정 바이트가 바뀜')
     require((f.root / 'scripts/dev.conf').read_bytes() == dev, '기존 dev.conf 바이트가 바뀜')
 
 
 case('공통 설정이 이미 있으면 내용과 줄바꿈까지 보존한다', preserve_common)
-
-
-def preserve_claude(f):
-    deny = ['Read(custom.secret)', 'Bash(custom check:*)']
-    original = {'permissions': {'deny': deny, 'allow': ['Bash(git status:*)']},
-                'env': {'USER_FLAG': 'keep'}, 'unrelated': {'enabled': True}}
-    f.write('.claude/settings.json', json.dumps(original, indent=2))
-    f.run(target='claude', apply=True)
-    settings = json.loads((f.root / '.claude/settings.json').read_text())
-    require(settings['permissions']['deny'] == deny, '기존 deny 배열을 덮어쓰거나 항목을 복원함')
-    require('Bash(rm -rf:*)' not in settings['permissions']['deny'], '사용자가 지운 rm -rf 차단을 복원함')
-    require(settings['permissions']['allow'] == original['permissions']['allow'], '기존 allow를 바꿈')
-    require(settings['env'] == original['env'] and settings['unrelated'] == original['unrelated'],
-            '관련 없는 Claude 설정을 바꿈')
-
-
-case('Claude 설정을 합칠 때 기존 권한 배열과 다른 설정을 보존한다', preserve_claude)
 
 
 def preserve_codex(f):
@@ -264,17 +271,6 @@ def idempotent(f):
 case('같은 도구 선택을 반복 적용해도 파일 내용이 달라지지 않는다', idempotent)
 
 
-def no_delete_other_target(f):
-    f.run(apply=True)
-    before = {rel: (f.root / rel).read_bytes() for rel in CODEX_FILES}
-    f.run(target='claude', apply=True)
-    require(all((f.root / rel).read_bytes() == content for rel, content in before.items()),
-            'Claude로 재선택하면서 기존 Codex 설정을 삭제하거나 바꿈')
-
-
-case('도구를 다시 선택해도 다른 도구의 기존 연결을 삭제하지 않는다', no_delete_other_target)
-
-
 def symlink_escape(f):
     outside = f.base / 'outside'
     outside.mkdir()
@@ -297,12 +293,12 @@ def ignores(f):
     text = (f.root / '.gitignore').read_text()
     require(text.startswith(original), '기존 gitignore 내용을 바꿈')
     paths = {line.strip().lstrip('/') for line in text.splitlines() if line and not line.startswith('#')}
-    for rel in ('.claude/corrections/', '.claude/polish/', '.codex/harness-state/',
-                '.codex/corrections/', '.codex/polish/'):
+    for rel in ('.codex/harness-state/',
+                '.codex/corrections/',):
         require(rel in paths, '도구별 상태 제외가 빠짐: ' + rel)
 
 
-case('기존 gitignore를 보존하며 도구별 기록과 다듬기 상태를 제외한다', ignores)
+case('기존 gitignore를 보존하며 도구별 기록을 제외한다', ignores)
 
 
 def invalid_target(f):
@@ -321,25 +317,14 @@ def missing_project(f):
 
 case('프로젝트가 없으면 사용법 오류로 끝내고 폴더를 만들지 않는다', missing_project)
 
-def bulk_delete_delegated(f):
-    f.write('.claude/harness.conf', 'BLOCK_BULK_DELETE=0\n')
-    f.run(target='claude', apply=True)
-    settings = json.loads((f.root / '.claude/settings.json').read_text())
-    require('Bash(rm -rf:*)' not in settings.get('permissions', {}).get('deny', []),
-            '공통 설정에서 맡긴 대량 삭제를 새 Claude 설정이 다시 차단함')
-
-
-case('대량 삭제를 맡긴 기존 설정이면 새 Claude deny에 rm -rf 차단을 넣지 않는다', bulk_delete_delegated)
-
-
 def internal_settings_symlink(f):
     target = f.write('shared-settings.json', '{"unrelated": "keep"}\n')
-    link = f.root / '.claude/settings.json'
+    link = f.root / '.codex/config.toml'
     link.parent.mkdir(parents=True)
     link.symlink_to(target)
     before = snapshot(f.root)
     link_target = os.readlink(link)
-    plan = f.run(target='claude', apply=True, expected=1)
+    plan = f.run(target='codex', apply=True, expected=1)
     require(plan['conflicts'], '내부 파일로 이어지는 설정 링크를 충돌로 알리지 않음')
     require(link.is_symlink() and os.readlink(link) == link_target, '기존 설정 링크를 바꿈')
     require(snapshot(f.root) == before, '설정 링크 충돌인데 원본이나 다른 파일을 바꿈')
@@ -360,6 +345,21 @@ def non_boolean_enabled(f):
 
 
 case('Codex enabled가 정수나 실수면 bool과 구분해 전체 적용을 거절한다', non_boolean_enabled)
+
+
+def legacy(f):
+    old = 'SCOPE=baro-ai\n# 기존 정책\nTEST_CMD=scripts/dev.sh test\n'
+    f.write('.claude/harness.conf', old)
+    f.run(apply=True)
+    require((f.root / '.harness/harness.conf').read_text() == old, '기존 설정 누락')
+    require((f.root / '.claude/harness.conf').read_text() == old, '원본 설정 변경')
+    f.write('.harness/harness.conf', 'SCOPE=new\n')
+    f.run(apply=True)
+    require((f.root / '.harness/harness.conf').read_text() == 'SCOPE=new\n', '새 설정 덮어쓰기')
+
+
+case('기존 설정 이전 후 새 설정 우선', legacy)
+case('지원 종료한 대상 거부', lambda f: f.run(target='claude', expected=2, parse=False))
 
 
 def migration_probe(f):

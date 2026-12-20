@@ -1,11 +1,11 @@
 #!/bin/sh
 # ask-approval.sh 케이스용 견본 git 저장소를 만든다 (scripts/hook-cases.txt가 먼저 부른다).
 # 사용: setup.sh <폴더> <기본 설정 파일|-> [덮어쓸 설정 파일]
-#   기본 설정 파일이 `-`면 .claude/harness.conf를 만들지 않는다(설정 없음). 덮어쓸 파일의 키는 기본 설정의 같은 키를 대체한다.
+#   기본 설정 파일이 `-`면 .harness/harness.conf를 만들지 않는다(설정 없음). 덮어쓸 파일의 키는 기본 설정의 같은 키를 대체한다.
 # 만드는 상태:
 #   추적 중: tracked.txt · src/a.ts · lib/x.txt · lib/y.txt · package.json · api/openapi.yaml · docs/specs/{draft,approved,two}.md · docs/decisions/adr.md
 #   스테이징됨(커밋 전): staged.txt (새 파일) · api/openapi.yaml (수정)  → 스테이징 파일 2개
-#   추적 안 됨: untracked.txt · build/out.o · .claude/harness.conf
+#   추적 안 됨: untracked.txt · build/out.o · .harness/harness.conf
 #   draft.md = 상태 Draft · [미정] 0개 / approved.md = 상태 Approved / two.md = 상태 Draft · [미정] 2개 / adr.md = 상태 Draft · [미정] 1개
 d="$1"; base="$2"; ov="$3"
 [ -n "$d" ] && [ -n "$base" ] || { echo "usage: setup.sh <dir> <base.conf|-> [override.conf]" >&2; exit 2; }
@@ -34,8 +34,8 @@ echo s >staged.txt
 echo 'openapi: 4' >api/openapi.yaml
 git add staged.txt api/openapi.yaml
 if [ "$base" != "-" ]; then
-	mkdir -p .claude
-	conf=.claude/harness.conf
+	mkdir -p .harness
+	conf=.harness/harness.conf
 	cp "$base" "$conf"
 	if [ -n "$ov" ] && [ -f "$ov" ]; then
 		: >"$conf.new"

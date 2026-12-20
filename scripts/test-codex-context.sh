@@ -46,11 +46,10 @@ class Fixture:
         self.base = Path(base).resolve()
         self.root = self.base / 'project with spaces'
         self.root.mkdir()
-        self.conf = self.root / '.claude/harness.conf'
-        self.env = dict(os.environ, PLUGIN_ROOT=str(REPO / 'plugin'),
-                        CLAUDE_PLUGIN_ROOT=str(REPO / 'plugin'))
+        self.conf = self.root / '.harness/harness.conf'
+        self.env = dict(os.environ, PLUGIN_ROOT=str(REPO / 'plugin'))
         # 다른 프로젝트의 설정을 실수로 물려받지 않게 이벤트 cwd를 판정의 기준으로 쓴다.
-        self.env.pop('CLAUDE_PROJECT_DIR', None)
+        self.env.pop('HARNESS_PROJECT_DIR', None)
         self.test_sequence = 0
         if fresh:
             return
@@ -99,8 +98,8 @@ class Fixture:
                                  'tool_use_id': tool_id, 'tool_input': {'command': command},
                                  'tool_response': {'exit_code': 0} if response is None else response}, sid)
 
-    def stop(self, sid='session-a', active=False):
-        return self.call('stop', {'hook_event_name': 'Stop', 'last_assistant_message': '구현 완료',
+    def stop(self, sid='session-a', active=False, message='구현 완료'):
+        return self.call('stop', {'hook_event_name': 'Stop', 'last_assistant_message': message,
                                  'stop_hook_active': active}, sid)
 
 
@@ -119,6 +118,50 @@ def case(title, body, fresh=False):
 
 def is_blocked(result):
     return result.get('decision') == 'block'
+
+
+def engine_result(f, cmd, success):
+    f.env.pop('DEV_CONF', None)
+    template = (REPO / 'plugin/skills/init-harness/references/dev.conf').read_text()
+    values = {'TEST_CMD': cmd, 'TEST_REPORT': 'last-line', 'LOG_DIR': '.dev'}
+    (f.root / 'dev.conf').write_text(''.join(
+        key + '=' + values.get(key, '없음') + '\n' for key in re.findall(r'^(\w+)=', template, re.M)))
+    dev = REPO / 'plugin/scripts/dev.sh'
+    f.edit()
+    run = subprocess.run([str(dev), 'test'], cwd=f.root, env=f.env, text=True, capture_output=True)
+    require(run.returncode == (1 if cmd == 'exit 1' else 0), run.stdout + run.stderr)
+    f.test({'exit_code': run.returncode, 'output': run.stdout + run.stderr},
+           command=shlex.quote(str(dev)) + ' test')
+    require(is_blocked(f.stop()) == (not success), '실행 여부와 완료 판정 불일치 ' + cmd)
+
+
+for cmd, success in [('없음 — 테스트 미구성', False), ('echo ran-test', True), ('exit 1', False)]:
+    case('실행기 결과 ' + cmd, lambda f: engine_result(f, cmd, success))
+
+
+def partial_report(f):
+    message = '개별 테스트 1개 통과. 전체 검사는 미구성으로 실행하지 못했습니다.'
+    f.edit()
+    require(is_blocked(f.stop(message=message)), '미실행 증거 없음')
+    f.test({'exit_code': 0, 'output': 'dev test: 없음 — 미구성'})
+    require(f.stop(message=message) == {}, '정확한 부분 검증 보고 차단')
+    for extra in [' 전체 테스트 통과', ' 모든 검증 성공', ' 구현 완료', ' All tests passed']:
+        require(is_blocked(f.stop(message=message + extra)), '추가 성공 주장 허용')
+    f.set_conf('TEST_CMD', 'make check')
+    require(is_blocked(f.stop(message=message)), '이전 검사 설정 근거 재사용')
+    f.set_conf('TEST_CMD', TEST_CMD)
+    f.test({'exit_code': 2, 'output': 'test error'})
+    require(is_blocked(f.stop(message=message)), '종료 코드만으로 미실행 인정')
+    f.test({'exit_code': 0, 'output': 'dev test: 없음 — 미구성'})
+    require(is_blocked(f.stop()), '보고 허용이 실제 성공으로 저장됨')
+    f.edit()
+    require(is_blocked(f.stop(message=message)), '지난 편집의 미실행 근거 재사용')
+    f.test({'exit_code': 0, 'output': 'dev test: 없음 — 미구성'})
+    f.test({'exit_code': 1, 'output': 'FAIL'})
+    require(is_blocked(f.stop(message=message)), '이후 실패를 무시함')
+
+
+case('부분 검증 보고와 전체 성공 주장을 구분한다', partial_report)
 
 
 def rules(f):
@@ -142,6 +185,16 @@ case('공통 설정이 없으면 init-harness를 안내한다', missing_config)
 
 
 def configured(f):
+    f.env.pop('DEV_CONF', None)
+    def context():
+        return strings(f.call('config', {'hook_event_name': 'SessionStart', 'source': 'startup'}))
+
+    require('실행 설정 미구성' in context(), '없는 설정을 경로로 안내')
+    (f.root / 'scripts').mkdir(exist_ok=True)
+    (f.root / 'scripts/dev.conf').write_text('TEST_CMD=hidden-test')
+    require('실행 설정 scripts/dev.conf' in context(), '기본 경로 누락')
+    (f.root / 'dev.conf').write_text('TEST_CMD=hidden-test')
+    require('실행 설정 dev.conf' in context() and 'hidden-test' not in context(), '루트 우선순위 또는 값 노출')
     f.set_conf('TEST_CMD', 'make fixture-check')
     result = f.call('config', {'hook_event_name': 'SessionStart', 'source': 'startup'})
     require('make fixture-check' in strings(result), '공통 설정의 실제 값이 주입되지 않음')
@@ -651,14 +704,13 @@ case('같은 테스트 문자열이어도 다른 물리 작업 디렉터리에�
 def configure_consumer(f, plugin, format_cmd='없음 — 사용하지 않음'):
     f.env.pop('DEV_CONF', None)
     subprocess.run([sys.executable, '-I', str(plugin / 'scripts/configure-harness.py'),
-                    '--project', str(f.root), '--target', 'both', '--apply'],
+                    '--project', str(f.root), '--target', 'codex', '--apply'],
                    cwd=f.root, env=f.env, capture_output=True, check=True)
     for line in BASE_CONF.splitlines():
         if line and not line.startswith('#'):
             f.set_conf(*line.split('=', 1))
     f.set_conf('TEST_CMD', TEST_CMD)
     f.set_conf('FORMAT_CMD', '(없음) — 포맷 안 함')
-    f.set_conf('POLISH_ENABLED', '0')
 
     dev = f.root / 'scripts/dev.conf'
     values = {'TEST_CMD': 'python3 scripts/check_answer.py', 'TEST_REPORT': 'last-line', 'FMT_CMD': format_cmd,
@@ -702,12 +754,7 @@ case('대상 패턴이 비어 있으면 자동 포맷을 건너뛰고 수동 dev
 
 def consumer_command(f, host, plugin):
     event = {'hook_event_name': 'SessionStart', 'source': 'startup'}
-    if host == 'Codex':
-        result = f.call('config', event)
-    else:
-        run = subprocess.run([str(plugin / 'hooks/auto-inject-config.sh')], input=json.dumps(event),
-                             cwd=f.root, env=f.env, text=True, capture_output=True, check=True)
-        result = json.loads(run.stdout)
+    result = f.call('config', event)
     context = result['hookSpecificOutput']['additionalContext']
     fields = [line.strip().strip('|').split('|') for line in context.splitlines()]
     command = next((row[1].strip().strip('`') for row in fields
@@ -717,25 +764,6 @@ def consumer_command(f, host, plugin):
     return command
 
 
-def claude_consumer_stop(f, plugin, edit, command=None, run=None):
-    turns = [('user', '코드를 고치고 테스트해 주세요.'),
-             ('assistant', [{'type': 'tool_use', 'id': 'edit', 'name': 'Bash',
-                             'input': {'command': edit}}]),
-             ('user', [{'type': 'tool_result', 'tool_use_id': 'edit', 'content': ''}])]
-    if run is not None:
-        turns.extend([('assistant', [{'type': 'tool_use', 'id': 'test', 'name': 'Bash',
-                                      'input': {'command': command}}]),
-                      ('user', [{'type': 'tool_result', 'tool_use_id': 'test',
-                                 'is_error': run.returncode != 0, 'content': run.stdout}])])
-    turns.append(('assistant', '구현 완료'))
-    transcript = f.base / 'claude-session.jsonl'
-    transcript.write_text(''.join(json.dumps({'type': kind, 'message': {'content': content}}) + '\n'
-                                  for kind, content in turns))
-    return subprocess.run([str(plugin / 'hooks/deny-unverified-completion.sh')], cwd=f.root,
-                          input=json.dumps({'transcript_path': str(transcript), 'stop_hook_active': False}),
-                          env=f.env, text=True, capture_output=True).returncode
-
-
 def installed_consumer(f, host):
     plugin = f.base / 'plugin v1'
     shutil.copytree(REPO / 'plugin', plugin)
@@ -743,40 +771,34 @@ def installed_consumer(f, host):
     for version in (1, 2):
         if version == 2:
             plugin = plugin.rename(f.base / "team's plugin v2")
-        f.env.update(PLUGIN_ROOT=str(plugin), CLAUDE_PLUGIN_ROOT=str(plugin))
+        f.env.update(PLUGIN_ROOT=str(plugin))
         command = consumer_command(f, host, plugin)
         for answer, expected_exit in ((41, 1), (42, 0)):
             edit = 'echo "answer = ' + str(answer) + '" > app.py'
             subprocess.run(['/bin/bash', '-c', edit], cwd=f.root, check=True)
             effective_command = command
-            if host == 'Codex':
-                f.call('post', {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
-                                'tool_input': {'command': edit}, 'tool_response': {'exit_code': 0}})
-                require(is_blocked(f.stop()), '새 편집 직후 전체 테스트 전 완료가 허용됨')
-                tool_id = f'v{version}-answer-{answer}'
-                pre = f.call('pre', {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
-                                     'tool_use_id': tool_id, 'tool_input': {'command': command}})
-                effective_command = pre.get('hookSpecificOutput', {}).get('updatedInput', {}).get('command', command)
-            else:
-                require(claude_consumer_stop(f, plugin, edit) == 2, 'Claude가 실행 전 완료를 허용함')
+            f.call('post', {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash',
+                            'tool_input': {'command': edit}, 'tool_response': {'exit_code': 0}})
+            require(is_blocked(f.stop()), '새 편집 직후 전체 테스트 전 완료가 허용됨')
+            tool_id = f'v{version}-answer-{answer}'
+            pre = f.call('pre', {'hook_event_name': 'PreToolUse', 'tool_name': 'Bash',
+                                 'tool_use_id': tool_id, 'tool_input': {'command': command}})
+            effective_command = pre.get('hookSpecificOutput', {}).get('updatedInput', {}).get('command', command)
+
             # Bash 도구에 설치 환경 변수가 없어도 세션에서 읽은 명령을 그대로 실행할 수 있어야 한다.
-            shell_env = {k: v for k, v in f.env.items() if k not in ('PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT')}
+            shell_env = {k: v for k, v in f.env.items() if k != 'PLUGIN_ROOT'}
             run = subprocess.run(['/bin/bash', '-c', effective_command], cwd=f.root,
                                  env=shell_env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             require(run.returncode == expected_exit and 'consumer answer' in run.stdout,
                     f'{host} 실제 전체 테스트 exit {run.returncode}, 기대 {expected_exit}: ' + run.stdout)
-            if host == 'Codex':
-                native_bash_post(f, tool_id, effective_command, run.stdout)
-                result = f.stop()
-                require(is_blocked(result) if expected_exit else result == {},
-                        'Codex가 실제 전체 테스트 결과와 다르게 완료를 판정함: ' + repr(result))
-            else:
-                expected_stop = 2 if expected_exit else 0
-                require(claude_consumer_stop(f, plugin, edit, command, run) == expected_stop,
-                        'Claude가 실제 전체 테스트 결과와 다르게 완료를 판정함')
+            native_bash_post(f, tool_id, effective_command, run.stdout)
+            result = f.stop()
+            require(is_blocked(result) if expected_exit else result == {},
+                    'Codex가 실제 전체 테스트 결과와 다르게 완료를 판정함: ' + repr(result))
 
 
-for host in ('Claude', 'Codex'):
+
+for host in ('Codex',):
     case(host + ' 설치 경로가 바뀌어도 세션의 전체 테스트 명령을 실행해 완료 여부를 판정한다',
          lambda f: installed_consumer(f, host), fresh=True)
 
@@ -793,13 +815,8 @@ def quoted_project_test(f):
     stdout = execute_native_wrapper(f, wrapped, 0)
     native_bash_post(f, 'custom-path', wrapped, stdout)
     require(f.stop() == {}, '공백이 있는 프로젝트 고유 테스트의 성공을 인정하지 않음')
-    run = subprocess.run(['/bin/bash', '-c', command], cwd=f.root, capture_output=True, text=True, check=True)
-    f.env['CLAUDE_PROJECT_DIR'] = str(f.root)
-    require(claude_consumer_stop(f, REPO / 'plugin', 'echo a > app.py', command, run) == 0,
-            'Claude가 인용된 프로젝트 고유 테스트의 성공을 인정하지 않음')
 
-
-case('프로젝트 고유 테스트 실행 파일 이름에 공백이 있어도 두 호스트가 결과를 확인한다', quoted_project_test)
+case('프로젝트 고유 테스트 실행 파일 이름에 공백이 있어도 Codex가 결과를 확인한다', quoted_project_test)
 
 print('Codex 세션 연결 케이스 ' + str(passed + failed) + ' · 통과 ' + str(passed) + ' · 실패 ' + str(failed))
 sys.exit(1 if failed else 0)

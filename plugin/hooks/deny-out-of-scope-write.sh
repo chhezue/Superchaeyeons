@@ -1,16 +1,12 @@
 #!/bin/bash
 # Blocks Write/Edit outside the harness's write scope, and blocks the agent from rewriting the harness's own hooks/settings
-# unless the project explicitly allows it. Registered in plugin/hooks/hooks.json (PreToolUse, Write|Edit|MultiEdit|NotebookEdit —
 # 매처는 정확한 이름 목록이라 `Write|Edit`만 두면 MultiEdit·NotebookEdit 쓰기가 이 훅을 거치지 않는다. test-hooks.sh가 대조한다).
 # 모노레포처럼 저장소 일부만 이 하네스가 소유하는 프로젝트(shape 축)에서, 다른 모듈을 참조·조사하는 건 자유지만
-# 쓰기는 소유 범위로 제한한다. .claude/의 규칙·스킬·에이전트는 하네스 유지보수를 위해 항상 허용한다.
 #
-# 설정 키 SCOPE({{작업 범위}})와 HARNESS_SELF_EDIT(플래그 "하네스 자기 수정", 1·0)를 .claude/harness.conf에서 읽는다.
-# HARNESS_SELF_EDIT=0이면 플러그인 폴더(CLAUDE_PLUGIN_ROOT — 훅·도구 본문)와 프로젝트의 `.claude/hooks/`(local 훅)·`.claude/settings.json`
+# 설정 키 SCOPE({{작업 범위}})와 HARNESS_SELF_EDIT(플래그 "하네스 자기 수정", 1·0)를 .harness/harness.conf에서 읽는다.
 # 쓰기를 SCOPE와 무관하게 막는다. 플러그인 폴더는 저장소 밖이어도 막는다 — 훅 스크립트는 고친 즉시 다음 도구 호출부터 효력이 생기므로,
 # 에이전트가 자기 훅을 exit 0으로 바꾸는 경로를 닫는다 (2026-09-07 감사). 하네스 자체를 고치는 저장소(이 템플릿)만 1.
 # 설정 파일이 없으면(init 전) SCOPE=. · HARNESS_SELF_EDIT=0으로 판정하되, init-harness가 설정을 만들 수 있게
-# `.claude/harness.conf`·`.claude/settings.json` 쓰기만은 막지 않는다.
 #
 # 훅 공통 규약 (scripts/test-hooks.sh가 케이스 파일로 판정한다):
 #   1. 판정 불가 = 차단 — JSON이 깨졌거나 경로 키가 없거나 입력이 비어 있으면 exit 2. 이전 판(baro)은 이 경우 통과시켜
@@ -20,11 +16,12 @@
 #   4. 설정 파일이 깨졌으면(아래) 판정 불가로 막는다.
 # Hook input: JSON with "tool_input.file_path" (Write/Edit/MultiEdit) or "tool_input.notebook_path" (NotebookEdit) on stdin.
 
-# ---- 프로젝트 설정 .claude/harness.conf -------------------------------------------
+# ---- 프로젝트 설정 .harness/harness.conf -------------------------------------------
 # 값은 훅 본문이 아니라 프로젝트 설정 파일에 있다 — 플러그인은 모든 프로젝트가 같은 훅 파일을 쓴다. 키·뜻은 플러그인
 # scripts/harness-keys.txt, 값 규칙은 skills/init-harness/references/harness-conf.md. 파일이 없으면(init 전) 가장 엄격한
 # 기본값, 쓰는 키가 없으면 그 키만 기본값, 깨졌으면(키=값이 아닌 줄 · 쓰는 키가 빈칸 {…}이거나 허용 밖 값) conf_bad에 이유를 둔다.
-conf_path="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.claude/harness.conf"
+conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.harness/harness.conf"
+if [ ! -e "$conf_path" ] && [ ! -L "$conf_path" ]; then conf_path="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PWD")}/.claude/harness.conf"; fi
 conf_keys=" "; conf_bad=""; conf_found=0
 if [ -f "$conf_path" ]; then
 	conf_found=1
@@ -48,7 +45,7 @@ conf_use() {
 conf_use SCOPE "." '^.+$'
 conf_use HARNESS_SELF_EDIT 0 '^[01]$'
 if [ -n "$conf_bad" ]; then
-  echo "하네스 설정(.claude/harness.conf)을 해석하지 못해 쓰기를 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 init-harness로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+  echo "하네스 설정(.harness/harness.conf)을 해석하지 못해 쓰기를 막습니다 — $conf_bad. 훅 공통 규약: 판정 불가 = 차단. 다른 도구로 우회하지 말고, 사용자에게 그 파일을 고치거나 init-harness로 다시 채우도록 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
   exit 2
 fi
 
@@ -63,7 +60,7 @@ import json, os, sys
 scope = os.environ["SCOPE"].rstrip("/")
 self_edit = os.environ["SELF_EDIT"] == "1"
 root = os.path.realpath(os.environ["REPO_ROOT"])
-plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT") or ""
+plugin_root = os.environ.get("PLUGIN_ROOT") or ""
 try:
     data = json.load(sys.stdin)
     ti = data.get("tool_input", {}) or {}
@@ -83,7 +80,7 @@ if not (real == root or real.startswith(root + os.sep)):
     print("OUTSIDE_REPO"); sys.exit(0)   # 저장소 밖(세션 파일 등) — 이 하네스의 관심사가 아니다
 rel = os.path.relpath(real, root)
 # 0. 설정 파일이 없으면(init 전) 설정을 만드는 쓰기만은 허용한다 — 막으면 init-harness가 하네스를 채울 수 없다
-if os.environ["CONF_FOUND"] != "1" and rel in (os.path.join(".claude", "harness.conf"), os.path.join(".claude", "settings.json")):
+if os.environ["CONF_FOUND"] != "1" and rel in (os.path.join(".harness", "harness.conf"), os.path.join(".claude", "settings.json")):
     print("ALLOW"); sys.exit(0)
 # 1-b. 하네스 자기 수정 — 프로젝트의 local 훅 본문·훅 등록은 플래그가 ❌면 어느 범위에서도 막는다
 if not self_edit:
@@ -93,14 +90,14 @@ if not self_edit:
         print("DENY_HARNESS:" + rel); sys.exit(0)
 # 1-c. Codex 연결의 실행 설정·명령 규칙·역할도 같은 자기 수정 정책으로 보호한다.
 if not self_edit:
-    for protected in (".codex/config.toml", ".codex/hooks.json", ".codex/rules", ".codex/agents", ".codex/harness-state"):
+    for protected in (".harness/harness.conf", ".claude/harness.conf", ".codex/config.toml", ".codex/hooks.json", ".codex/rules", ".codex/agents", ".codex/harness-state"):
         target = os.path.realpath(os.path.join(root, protected))
         if real == target or real.startswith(target + os.sep):
             print("DENY_HARNESS:" + rel); sys.exit(0)
 # 2. 작업 범위 — "."이면 저장소 전체
 if scope == ".":
     print("ALLOW"); sys.exit(0)
-for allowed in (scope, ".claude"):
+for allowed in (scope, ".harness", ".claude"):
     a = os.path.realpath(os.path.join(root, allowed))
     if real == a or real.startswith(a + os.sep):
         print("ALLOW"); sys.exit(0)
@@ -114,11 +111,11 @@ case "$verdict" in
     exit 2 ;;
   DENY_HARNESS:*)
     rel="${verdict#DENY_HARNESS:}"
-    echo "'$rel'는 하네스의 훅·도구 본문(플러그인 폴더·.claude/hooks/) 또는 훅 등록 파일입니다. 이 프로젝트는 능력 플래그 \"하네스 자기 수정\"이 0이라 에이전트가 고칠 수 없습니다 (.claude/harness.conf). 훅은 구두 승인을 모릅니다 — Bash 등 다른 도구로도 고치지 말고, 고칠 내용을 diff로 제안한 뒤 멈추세요. 사용자가 직접 반영하거나 .claude/harness.conf의 HARNESS_SELF_EDIT를 바꿉니다. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+    echo "'$rel'는 하네스의 보호 대상 설정·역할·훅 또는 도구 파일입니다. 이 프로젝트는 능력 플래그 \"하네스 자기 수정\"이 0이라 에이전트가 고칠 수 없습니다 (.harness/harness.conf). 훅은 구두 승인을 모릅니다 — Bash 등 다른 도구로도 고치지 말고, 고칠 내용을 diff로 제안한 뒤 멈추세요. 사용자가 직접 반영하거나 .harness/harness.conf의 HARNESS_SELF_EDIT를 바꿉니다. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
     exit 2 ;;
   DENY:*)
     rel="${verdict#DENY:}"
-    echo "'$rel'는 이 하네스의 쓰기 범위(${SCOPE}/ + .claude/) 밖입니다 (.claude/harness.conf의 SCOPE = {{작업 범위}}). 훅은 구두 승인을 모릅니다 — 다른 도구로 우회하지 말고, 막힌 사실과 이유, 사용자가 바꿀 것(설정 SCOPE를 넓히거나 그 파일을 직접 고치기)을 한 줄로 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
+    echo "'$rel'는 이 하네스의 쓰기 범위(${SCOPE}/ + .harness/ + .claude/) 밖입니다 (.harness/harness.conf의 SCOPE = {{작업 범위}}). 훅은 구두 승인을 모릅니다 — 다른 도구로 우회하지 말고, 막힌 사실과 이유, 사용자가 바꿀 것(설정 SCOPE를 넓히거나 그 파일을 직접 고치기)을 한 줄로 보고하고 멈추세요. Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2
     exit 2 ;;
   *)
     echo "훅 내부 오류로 판정할 수 없어 차단합니다 ($verdict). Blocked by superchaeyeons 플러그인 hooks/deny-out-of-scope-write.sh." >&2

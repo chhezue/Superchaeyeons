@@ -1,0 +1,11 @@
+{
+  "name": "superchaeyeons",
+  "interface": {"displayName": "Superchaeyeons"},
+  "plugins": [
+    {
+      "name": "superchaeyeons",
+      "source": {"source": "local", "path": "./plugin"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
+    }
+  ]
+}

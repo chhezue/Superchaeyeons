@@ -7,9 +7,9 @@
 #   5. scripts/test-codex-plugin.sh  Codex 등록 정적 검사 계약 (임시 fixture)
 #   6. scripts/test-codex-context.sh   Codex 이벤트·완료 증거
 #   7. scripts/test-harness-config.sh  도구 선택·설정 보존
-#   8. scripts/test-codex-retro.sh     도구별 기록·분석·다듬기
-#   9. scripts/check-plugin.sh        Claude 매니페스트 (version 경고만 허용)
-#  10. scripts/measure-startup-context.py   Claude·Codex 시작 훅 출력 총량
+#   8. scripts/test-codex-retro.sh     도구별 기록·분석
+#   9. scripts/check-plugin.sh        Codex 매니페스트
+#  10. scripts/measure-startup-context.py   Codex 시작 훅 출력 총량
 #  11. scripts/test-publish-feedback.py   승인된 패치의 발행·실패·재시도
 #
 # 출력: 통과한 단계는 마지막 요약 줄만, 실패한 단계는 전체 출력을 보인다. 이 명령은 코드 편집 뒤마다 돌기 때문에
@@ -18,7 +18,7 @@ set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 verbose="${VERIFY_VERBOSE:-0}"
 status=0
-for step in "plugin/scripts/check-portability.sh" "scripts/test-hooks.sh" "plugin/scripts/check-doc-style.sh --all" "scripts/test-dev.sh" "scripts/test-codex-plugin.sh" "scripts/test-codex-context.sh" "scripts/test-harness-config.sh" "scripts/test-codex-retro.sh" "scripts/check-plugin.sh" "scripts/measure-startup-context.py --check" "python3 -B scripts/test-publish-feedback.py"; do
+for step in "plugin/scripts/check-portability.sh" "scripts/test-hooks.sh" "plugin/scripts/check-doc-style.sh --all" "scripts/test-dev.sh" "scripts/test-codex-plugin.sh" "scripts/test-codex-context.sh" "scripts/test-harness-config.sh" "scripts/test-codex-retro.sh" "scripts/check-plugin.sh --codex plugin" "scripts/measure-startup-context.py --check" "python3 -B scripts/test-publish-feedback.py"; do
 	# shellcheck disable=SC2086
 	out="$($step 2>&1)"
 	rc=$?

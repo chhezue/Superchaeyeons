@@ -20,7 +20,7 @@
 set -u
 export LC_ALL=C
 
-# 도구(이 파일·패턴·훅)는 플러그인 폴더, 검사 대상은 프로젝트 — Bash 도구에는 CLAUDE_PROJECT_DIR가 없어 git 최상위(없으면 현재 폴더)로 잡는다
+# 도구(이 파일·패턴·훅)는 플러그인 폴더, 검사 대상은 프로젝트 — Bash 도구에는 HARNESS_PROJECT_DIR가 없어 git 최상위(없으면 현재 폴더)로 잡는다
 plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$repo_root"
@@ -35,7 +35,7 @@ skip="${PORTABILITY_SKIP:-}"
 #       → 2026-10-05 경량화 감사(규칙 3개 통합·워크플로 규모 단계·유지보수 열 삭제, 실측 27,341B) 뒤 28,000B
 #       → 2026-10-27 G4 상세를 verify-work로·map 설명을 rules/README.md로·guardrails 예시 축소(실측 24,460B) 뒤 25,000B
 #       → 2026-11-05 core 규칙 4개를 플러그인 주입 훅으로 옮김(실측 9,048B — 규칙은 아래 주입 글 길이 검사가 맡는다) 뒤 9,100B
-#       → 같은 날 harness-map.md를 .claude/harness.conf(설정 값 주입 훅)로 바꿈(실측 5,668B) 뒤 5,700B.
+#       → 같은 날 harness-map.md를 .harness/harness.conf(설정 값 주입 훅)로 바꿈(실측 5,668B) 뒤 5,700B.
 budget_bytes="${PORTABILITY_BUDGET_BYTES:-5700}"
 # 주입 훅 하나가 넣는 글의 상한(글자 수). 훅 출력은 1만 자에서 잘리고 넘으면 앞 2,000자만 남는다.
 inject_limit="${PORTABILITY_INJECT_LIMIT:-9000}"
@@ -77,26 +77,26 @@ if [ ! -f "$patterns_file" ]; then
 fi
 
 # ---- 1. 검사 대상 수집 -------------------------------------------------------
-# 배달물 = 새 프로젝트로 그대로 복사되는 것 전부. 프로젝트가 고유 사실을 적는 자리(.claude/harness.conf · .claude/ 안의 local-* 파일)와
+# 배달물 = 새 프로젝트로 그대로 복사되는 것 전부. 프로젝트가 고유 사실을 적는 자리(.harness/harness.conf · .claude/ 안의 local-* 파일)와
 # 견본(examples/)만 제외한다. local- 접두사가 곧 층 표시다.
 # 붙여 쓰는 프로젝트(하네스 자기 수정 = HARNESS_SELF_EDIT 0)에서는 아래가 프로젝트 값 자리라 검사 밖이다.
 #   .github/CONTRIBUTING.md — 그 프로젝트의 {{Git 컨벤션 SSOT}}. 원본 저장소(☑)에서는 견본이라 검사한다
 # 2026-10-16 TripFit 사본에 붙였을 때 이 둘이 위반 21건(CONTRIBUTING 17 · 상수 4)으로 잡혀 verify.sh가 처음부터 실패했다.
 # 값을 읽지 못하면 원본 저장소로 보고 더 많이 검사한다 — 놓치는 쪽보다 오탐이 보이는 쪽이 낫다.
-# 붙여 쓰는 프로젝트인지는 프로젝트 설정(.claude/harness.conf)의 HARNESS_SELF_EDIT가 정한다
-self_edit="$(sed -n -E "s/^HARNESS_SELF_EDIT=([01])[[:space:]]*$/\1/p" .claude/harness.conf 2>/dev/null | tail -n 1)"
+# 붙여 쓰는 프로젝트인지는 프로젝트 설정(.harness/harness.conf)의 HARNESS_SELF_EDIT가 정한다
+self_edit="$(sed -n -E "s/^HARNESS_SELF_EDIT=([01])[[:space:]]*$/\1/p" .harness/harness.conf 2>/dev/null | tail -n 1)"
 adopted=0
 if [ "$self_edit" = "0" ]; then
 	adopted=1
 elif [ -z "$self_edit" ]; then
-	echo "경고: .claude/harness.conf에서 HARNESS_SELF_EDIT를 읽지 못해 원본 저장소로 보고 CONTRIBUTING까지 검사합니다" >&2
+	echo "경고: .harness/harness.conf에서 HARNESS_SELF_EDIT를 읽지 못해 원본 저장소로 보고 CONTRIBUTING까지 검사합니다" >&2
 fi
 targets=""
 for f in plugin/rules/core-*.md; do
 	[ -f "$f" ] && targets="$targets $f"
 done
 if [ "$scope" = "all" ]; then
-	for f in plugin/rules/*.md .claude/rules/*.md plugin/skills/*/SKILL.md plugin/skills/*/references/*.md plugin/skills/*/references/*.conf plugin/agents/*.md plugin/hooks/*.sh plugin/hooks/hooks.json .claude/settings.json plugin/scripts/dev.sh AGENTS.template.md .github/CONTRIBUTING.md; do
+	for f in plugin/rules/*.md .claude/rules/*.md plugin/skills/*/SKILL.md plugin/skills/*/references/*.md plugin/skills/*/references/*.conf plugin/agents/*.md plugin/hooks/*.sh plugin/hooks/codex.json plugin/.codex-plugin/plugin.json plugin/scripts/dev.sh AGENTS.template.md .github/CONTRIBUTING.md; do
 		[ -f "$f" ] || continue
 		case "$f" in
 		plugin/rules/core-*.md | .claude/*/local-*) continue ;;
@@ -145,27 +145,10 @@ violations="$(
 # ---- 3. always-load 토큰 예산 · 주입 글 길이 ------------------------------------
 # core 규칙은 플러그인 주입 훅이 넣으므로 예산이 둘로 나뉜다 (harness-plugin-delivery 스펙).
 #   주입 글 — 훅 하나가 넣는 글이 INJECT_LIMIT자(9,000) 이하. 훅 출력은 1만 자에서 잘리므로 여유를 둔다. 아래 3c
-#   always-load — Claude Code가 직접 싣는 것: frontmatter에 paths:가 없는 .claude/rules/*.md + CLAUDE.md + @로 불러오는 파일
-#     + 스킬·에이전트 설명 줄. 플러그인으로 옮긴 뒤에도 매 세션 실리므로 래칫을 남긴다.
-# 예산은 배달물(map·AGENTS·CLAUDE·설명 줄)의 래칫이다 — 프로젝트가 스스로 얹는 local-*.md는 합계에 넣지 않고 참고로만 보여 준다.
-# (넣으면 이 저장소 실측으로 정한 상한이 local 규칙을 둔 프로젝트에서 곧바로 깨진다.)
+# Codex가 읽는 프로젝트 지침과 역할·스킬 설명의 정적 예산. 실제 시작 훅은 별도로 측정한다.
 always_files=""
 local_files=""
-for f in .claude/rules/*.md; do
-	[ -f "$f" ] || continue
-	if ! awk 'NR==1 && $0!="---" {exit 1} NR>1 && $0=="---" {exit 1} /^paths:/ {found=1; exit 0} END {exit found?0:1}' "$f"; then
-		case "$f" in
-		.claude/rules/local-*) local_files="$local_files $f" ;;
-		*) always_files="$always_files $f" ;;
-		esac
-	fi
-done
-if [ -f CLAUDE.md ]; then
-	always_files="$always_files CLAUDE.md"
-	while IFS= read -r inc; do
-		[ -f "$inc" ] && always_files="$always_files $inc"
-	done < <(awk '/^@[^ \t]+$/ { print substr($0, 2) }' CLAUDE.md)
-fi
+if [ -f AGENTS.md ]; then always_files="AGENTS.md"; fi
 
 total_bytes=0
 budget_table=""
@@ -178,9 +161,9 @@ done
 # 스킬·에이전트 설명 줄(description·when_to_use)도 세션마다 목록으로 읽힌다. local-*(프로젝트 층)는 규칙처럼 빼고,
 # disable-model-invocation 스킬은 목록에 실리지 않아 뺀다. 한 줄로 쓴 값만 센다 — 여러 줄 YAML이면 적게 잡힌다.
 desc_bytes=0; desc_n=0
-for f in plugin/skills/*/SKILL.md plugin/agents/*.md .claude/skills/*/SKILL.md .claude/agents/*.md; do
+for f in plugin/skills/*/SKILL.md plugin/agents/*.md .agents/skills/*/SKILL.md .agents/agents/*.md; do
 	[ -f "$f" ] || continue
-	case "$f" in .claude/skills/local-*|.claude/agents/local-*) continue ;; esac
+	case "$f" in plugin/skills/local-*|.agents/skills/local-*|.agents/agents/local-*) continue ;; esac
 	b=$(awk 'NR==1 && $0!="---" {exit} NR>1 && $0=="---" {exit} /^disable-model-invocation:[ \t]*true/ {off=1}
 		/^(description|when_to_use):/ { sub(/^[a-z_]+:[ \t]*/, ""); n += length($0) } END { print off ? -1 : n+0 }' "$f")
 	[ "$b" -lt 0 ] && continue
@@ -196,7 +179,7 @@ budget_table="$budget_table$(printf '  %7d  스킬·에이전트 설명 줄 %d�
 inject_out="$(PLUGIN_ROOT="$plugin_root" PROJECT_ROOT="$repo_root" python3 -I - <<'PY_INJECT'
 import glob, json, os, re, subprocess
 root, project = os.environ["PLUGIN_ROOT"], os.environ["PROJECT_ROOT"]
-env = dict(os.environ, CLAUDE_PLUGIN_ROOT=root, CLAUDE_PROJECT_DIR=project)
+env = dict(os.environ, PLUGIN_ROOT=root, HARNESS_PROJECT_DIR=project)
 def run(hook, payload):
     r = subprocess.run([os.path.join(root, "hooks", hook)], input=json.dumps(payload), capture_output=True,
                        text=True, env=env, timeout=30)
@@ -252,7 +235,7 @@ harness_files = [f for f in files(["plugin/rules/*.md", ".claude/rules/*.md", "p
                                    "plugin/agents/*.md", "plugin/hooks/*.sh", "AGENTS.template.md",
                                    "docs/templates/*.md"])
                  if not (f.startswith(".claude/") and is_local(f))]
-project_files = files(["AGENTS.md", "CLAUDE.md", "README.md", ".github/CONTRIBUTING.md", "docs/README.md", "docs/harness/README.md"])
+project_files = files(["AGENTS.md", "README.md", ".github/CONTRIBUTING.md", "docs/README.md", "docs/harness/README.md"])
 # --- S: 슬롯 ---
 META = {"{{슬롯}}", "{{역할 이름}}", "{{…}}", "{{역할}}"}
 keys_file = os.path.join(os.environ["PLUGIN_ROOT"], "scripts", "harness-keys.txt")
@@ -271,9 +254,9 @@ for slot in sorted(defined - set(used)):
 # --- I: 구성 요소 목록 ---
 readme = open(".claude/rules/README.md", encoding="utf-8").read()
 # 배달 구성 요소는 plugin/, 프로젝트 층(local-*)은 .claude/에 있다
-skills = {os.path.basename(os.path.dirname(p)) for d in ("plugin", ".claude") for p in glob.glob(d + "/skills/*/SKILL.md")}
+skills = {os.path.basename(os.path.dirname(p)) for d in ("plugin", ".agents") for p in glob.glob(d + "/skills/*/SKILL.md")}
 agents_all = {os.path.basename(p)[:-3] for d in ("plugin", ".claude") for p in glob.glob(d + "/agents/*.md")}
-hooks_all = {os.path.basename(p) for d in ("plugin", ".claude") for p in glob.glob(d + "/hooks/*.sh")}
+hooks_all = {os.path.basename(p) for p in glob.glob("plugin/hooks/*.sh") + glob.glob("plugin/hooks/*.py")}
 rules_all = {os.path.basename(p) for d in ("plugin", ".claude") for p in glob.glob(d + "/rules/*.md")}
 # 목록 SSOT에는 배달물(local-* 제외)이 전부 있어야 한다
 hooks_here = hooks_all
@@ -289,8 +272,8 @@ try:
         log = subprocess.run(["git", "log", "--diff-filter=D", "--name-only", "--format=", "--", pattern],
                              capture_output=True, text=True).stdout.split("\n")
         return {take(p) for p in log if p}
-    gone_skills = (deleted(".claude/skills/*/SKILL.md", lambda p: p.split("/")[2]) | deleted("plugin/skills/*/SKILL.md", lambda p: p.split("/")[2])) - skills
-    gone_agents = (deleted(".claude/agents/*.md", lambda p: os.path.basename(p)[:-3]) | deleted("plugin/agents/*.md", lambda p: os.path.basename(p)[:-3])) - agents_all
+    gone_skills = (deleted(".agents/skills/*/SKILL.md", lambda p: p.split("/")[2]) | deleted("plugin/skills/*/SKILL.md", lambda p: p.split("/")[2])) - skills
+    gone_agents = (deleted(".agents/agents/*.md", lambda p: os.path.basename(p)[:-3]) | deleted("plugin/agents/*.md", lambda p: os.path.basename(p)[:-3])) - agents_all
 except Exception:
     tracked, gone_skills, gone_agents = set(), set(), set()
 RULE_ANY = re.compile(r"(?<![\w-])core-[a-z]+(?:-[a-z]+)*(?:\.md)?")

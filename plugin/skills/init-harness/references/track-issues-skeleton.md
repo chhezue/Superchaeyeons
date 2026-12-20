@@ -11,7 +11,7 @@ description: 이 프로젝트의 이슈 트래커({트래커 이름})를 다룰 
 
 ## 다루는 수단
 
-{CLI 이름과 인증 확인 명령, 또는 MCP 서버 이름과 연결 확인 방법. 실측 근거: 설치된 CLI(`which`) · 연결된 MCP 서버(`claude mcp list`) · 사용자 답}
+{CLI 이름과 인증 확인 명령, 또는 MCP 서버 이름과 연결 확인 방법. 실측 근거: 설치된 CLI(`which`) · 연결된 MCP 서버(`codex mcp list`) · 사용자 답}
 
 ## 이슈 키와 연결 표기
 
@@ -28,14 +28,7 @@ description: 이 프로젝트의 이슈 트래커({트래커 이름})를 다룰 
 
 ## 이슈 만들기·고치기·댓글
 
-- 만들기 전에 사용자에게 확인한다(`core-task-steps.md` G4). 라벨·우선순위는 붙이지 않는다(`core-stop-conditions.md` §1.8)
+- 만들기 전에 사용자에게 확인한다(`core-approval-triggers.md` §3). 라벨·우선순위는 붙이지 않는다(`core-stop-conditions.md` §1.8)
 - 만들기: {명령 또는 MCP 도구와 필수 입력}
 - 댓글: {명령 또는 MCP 도구}
 - 고치기: {명령 또는 MCP 도구}
-
-## 글 다듬기
-
-"Gemini 다듬기" 플래그가 1이면 적용된다(`.claude/harness.conf`의 `POLISH_ENABLED`).
-
-- 이슈·PR 제목과 본문, 댓글은 만들기 전에 `${CLAUDE_PLUGIN_ROOT}/scripts/polish-with-gemini.sh message`로 다듬는다. 원문과 대조해 틀린 곳만 고친 뒤 그 글로 만든다
-- 입력은 `{"kind": "issue" 또는 "pr", "fields": {"title": …, "body": …}}` JSON이고, 출력의 `fields`가 다듬은 글이다. 실패하면 원문으로 만든다

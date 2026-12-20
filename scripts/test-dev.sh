@@ -155,10 +155,22 @@ run "$c" test --tests "p.A with space"
 	&& ok "test 인자 → 명령 뒤에 그대로 전달" || ng "test 인자 → 명령 뒤에 그대로 전달 (실제 $(cat "$d/fake/args.txt" 2>/dev/null))" "$out"
 
 # 이번 실행이 결과 파일을 쓰지 않았는데(빌드 도구가 최신 상태라 건너뜀 · 경로 오타) 성공으로 보고하면 안 된다
+sed 's|<testcase [^>]*/>|<testcase><skipped/></testcase>|g' "$d/fake/test.sh" > "$d/fake/skip.sh"
+run "$(conf junit-skip "TEST_CMD=bash $d/fake/skip.sh" "TEST_REPORT=junit:$d/fake/results/*.xml")" test
+[ "$rc" = 2 ] && [[ "$out" == "dev test: 미실행"* ]] && ok "JUnit 전부 건너뜀" || ng "JUnit 전부 건너뜀" "$out"
+run "$(conf empty-suite "TEST_CMD=echo '# tests 0'" "TEST_REPORT=last-line")" test
+[ "$rc" = 2 ] && [[ "$out" == "dev test: 미실행"* ]] && ok "실행 0건" || ng "실행 0건" "$out"
+
 d="$tmp/junit-none"; mkdir -p "$d/fake/results"
 run "$(conf junit-none "TEST_CMD=echo up-to-date" "TEST_REPORT=junit:$d/fake/results/*.xml")" test
 [ "$rc" = 1 ] && [[ "$out" == "dev test: 실패 1"* ]] && printf '%s' "$out" | grep -q "결과 파일" \
 	&& ok "test 결과 파일 없음 → 통과가 아니라 실패 · exit 1" || ng "test 결과 파일 없음 → 통과가 아니라 실패 · exit 1 (실제 $rc)" "$out"
+
+echo '<testsuite><testcase name="old"/></testsuite>' > "$d/fake/results/old.xml"
+run "$(conf previous "TEST_CMD=true" "TEST_REPORT=junit:$d/fake/results/*.xml")" test
+[ "$rc" = 1 ] && ok "직전 실행 XML 재사용 금지" || ng "직전 실행 XML 재사용 금지" "$out"
+run "$(conf mixed "TEST_CMD=printf 'Ran 1 test in 0.01s\\nOK (skipped=1)\\nRan 1 test in 0.02s\\nOK\\n'" "TEST_REPORT=last-line")" test
+[ "$rc" = 0 ] && ok "여러 실행 중 일부 건너뜀" || ng "여러 실행 중 일부 건너뜀" "$out"
 
 run "$(conf lastline "TEST_CMD=echo step1; echo 'suite: all 12 ok'" "TEST_REPORT=last-line")" test
 [ "$rc" = 0 ] && [ "$out" = "dev test: 통과 — suite: all 12 ok" ] \

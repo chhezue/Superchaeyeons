@@ -139,12 +139,47 @@ for cmd, success in [('없음 — 테스트 미구성', False), ('echo ran-test'
     case('실행기 결과 ' + cmd, lambda f: engine_result(f, cmd, success))
 
 
+def project_roles(f):
+    f.set_conf('DOC_ROOT', 'handbook')
+    f.set_conf('DEPS_FILES', 'deps/*.txt')
+    for i, path in enumerate(['handbook/intro.md', 'docs-root-xyz/specs/x.md', 'README.MD']):
+        sid = 'manual-' + str(i)
+        require(DOC_HEADING in strings(f.edit(path, sid=sid)), path)
+        require(not is_blocked(f.stop(sid=sid)), path)
+    require(DOC_HEADING not in strings(f.edit('.github/workflows/ci.yaml')), 'CI에 문서 지시')
+    for i, path in enumerate(['CMakeLists.txt', 'deps/build.txt', 'requirements.txt']):
+        sid = 'build-' + str(i)
+        f.edit(path, sid=sid)
+        require(is_blocked(f.stop(sid=sid)), path)
+    f.test(command='echo x > deps/build.txt', sid='shell')
+    require(is_blocked(f.stop(sid='shell')), '셸로 바꾼 의존성')
+
+case('사용자 문서 루트와 빌드·의존성 경로', project_roles)
+
+
+def empty_results(f):
+    f.edit()
+    for output in ['# tests 0\n# pass 0', '# tests 2\n# skipped 2', 'Ran 0 tests in 0.001s',
+                   'Ran 2 tests in 0.2s\nOK (skipped=2)', '3 skipped in 0.1s']:
+        f.test({'exit_code': 0, 'output': output})
+        require(is_blocked(f.stop()), output)
+    f.test({'exit_code': 0, 'output': '# tests 2\n# pass 1\n# skipped 1'})
+    require(not is_blocked(f.stop()), '일부 건너뜀을 전체 미실행으로 판정')
+    f.set_conf('TEST_CMD', 'make changed')
+    require(is_blocked(f.stop()), '바뀐 명령에 과거 성공 재사용')
+
+case('실제 실행 건수와 설정 변경', empty_results)
+
+
 def partial_report(f):
     message = '개별 테스트 1개 통과. 전체 검사는 미구성으로 실행하지 못했습니다.'
     f.edit()
     require(is_blocked(f.stop(message=message)), '미실행 증거 없음')
     f.test({'exit_code': 0, 'output': 'dev test: 없음 — 미구성'})
     require(f.stop(message=message) == {}, '정확한 부분 검증 보고 차단')
+    for note in ['반환값 검증 성공. 전체 검사는 미구성입니다.', 'One unit test passed. Full suite not configured.']:
+        require(f.stop(message=note) == {}, note)
+        require(is_blocked(f.stop(message=note+' All tests passed')), '과장 보고')
     for extra in [' 전체 테스트 통과', ' 모든 검증 성공', ' 구현 완료', ' All tests passed']:
         require(is_blocked(f.stop(message=message + extra)), '추가 성공 주장 허용')
     f.set_conf('TEST_CMD', 'make check')

@@ -1,4 +1,5 @@
 """두 도구가 공유하는 문서 확장자와 완료 선언 판정."""
+import fnmatch
 import os
 from pathlib import Path
 import re
@@ -30,10 +31,32 @@ _PARTIAL = re.compile(
 )
 
 
+def no_tests(text):
+    """종료 코드가 0이어도 실행되지 않은 테스트는 통과로 집계하지 않는다."""
+    if not isinstance(text, str):
+        return False
+    # 한 명령에서 여러 모듈을 검사할 수 있다. 모든 요약에 실행 증거가 없을 때만 미실행이다.
+    totals = []
+    for block in re.split(r'(?=^# tests \d+\s*$)', text, flags=re.M)[1:]:
+        count = int(block.split()[2])
+        skipped = re.search(r'^# skipped (\d+)\s*$', block, re.M)
+        totals.append(count - (int(skipped[1]) if skipped else 0))
+    for block in re.split(r'(?=^Ran \d+ tests? in )', text, flags=re.M)[1:]:
+        count = int(block.split()[1])
+        skipped = re.search(r'^OK \(skipped=(\d+)\)', block, re.M)
+        totals.append(count - (int(skipped[1]) if skipped else 0))
+    for summary in re.findall(r'^[= ]*((?:no tests ran|\d+ (?:passed|skipped|xfailed|deselected))[^=\n]*?) in [\d.]+s[= ]*$', text, re.M):
+        passed = re.search(r'(\d+) passed', summary)
+        totals.append(int(passed[1]) if passed else 0)
+    return bool(totals) and not any(totals)
+
+
 def claims_completion(message, skipped):
     if skipped:
         text = message.replace('**', '').replace('\x60', '')
+        text = re.sub(r'\bfull (?:test )?suite (?:was )?not configured\b', '전체 검사 미구성', text, flags=re.I)
         if _UNVERIFIED.search(text):
+            text = re.sub(r'(?:반환값|부분|개별|단위|관련)\s*(?:검증|단언|확인)\s*(?:성공|통과)|\b(?:(?:one|\d+) )?(?:unit|individual|targeted|focused) tests? passed\b', '', text, flags=re.I)
             text = _UNVERIFIED.sub('', text)
             text = re.sub(r'(?:통과|성공)\s*여부를 확인할 수 없', '', text)
             text = re.sub(r'수정했(?:습니다|고)', '', text)
@@ -117,17 +140,30 @@ FAILED = re.compile(
 )
 
 def is_doc(p):
-    p = p.lower()
-    return p.endswith(DOC_EXT)
+    path = Path(p)
+    if not p.lower().endswith(DOC_EXT):
+        return False
+    root = Path(globals().get('project_root', os.getcwd()))
+    relative = os.path.relpath(os.path.normpath(p if path.is_absolute() else Path.cwd() / path), root)
+    if path.name.lower() in ('cmakelists.txt', 'requirements.txt', 'constraints.txt'):
+        return False
+    for key in ('DEPS_FILES', 'CONTRACT_PATHS'):
+        for pattern in globals().get('settings', {}).get(key, '').split():
+            if any(fnmatch.fnmatchcase(relative, g) for g in
+                   (pattern, pattern.removeprefix('**/'), pattern.replace('/**/', '/'))):
+                return False
+    return True
 
 # 쓰기 대상이 저장소 안 코드 파일인가. `$VAR`는 같은 명령에서 그 앞에 대입한 값(S=… &&)과 환경 변수로 푼다.
 # 풀지 못한 변수(반복문 변수 등)는 저장소 안으로 본다 — `for f in *.sh; do … > "$f"` 같은 편집을 놓치지 않으려고.
 def is_code_target(t, assigns=None):
-    if not t or t.startswith(("/dev/", "&")) or is_doc(t):
+    if not t or t.startswith(("/dev/", "&")):
         return False
     env = dict(os.environ); env.update(assigns or {})
     t = VAR.sub(lambda m: env.get(m.group(1) or m.group(2), m.group(0)), t)
     t = os.path.expanduser(t)
+    if "$" in t:
+        return True
     if is_doc(t):
         return False
     if t.startswith("/") and "$" not in t:
@@ -249,3 +285,9 @@ def last_test_run(cmd, mask):
         if not mask[m.end(1)]:
             at = m.end(1)
     return at
+
+
+if __name__ == '__main__':
+    import sys
+    # 전체 로그를 요약하기 전에 검사한다. 일반 도구 출력은 이벤트 처리기가 같은 함수를 쓴다.
+    print('empty' if no_tests(Path(sys.argv[1]).read_text(errors='replace')) else 'normal')

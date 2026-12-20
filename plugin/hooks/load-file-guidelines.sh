@@ -64,6 +64,23 @@ for f in "${rules[@]}"; do
 	name="${f##*/}"; name="${name%.md}"
 	[ -n "$session" ] && [ -f "$mark.$name" ] && continue
 	hit=0
+	if [ "$name" = documentation ]; then
+		case "$rel" in
+		*.[mM][dD])
+			conf="$proj/.harness/harness.conf"
+			[ -e "$conf" ] || conf="$proj/.claude/harness.conf"
+			if [ -f "$conf" ]; then
+				while IFS='=' read -r key dir || [ -n "$key" ]; do
+					case "$key" in DOC_ROOT|SPEC_DIR|DECISIONS_DIR|AUDIT_DIR)
+						dir="${dir#./}"
+						[[ -n "$dir" && ( "$dir" = . || "$rel" = "${dir%/}/"* ) ]] && hit=1 ;;
+					esac
+				done <"$conf"
+			fi
+			case "$rel" in [Rr][Ee][Aa][Dd][Mm][Ee].[mM][dD]) [[ $(field tool_name) != Read ]] && hit=1 ;; esac
+			;;
+		esac
+	fi
 	while IFS= read -r line; do
 		[[ $line =~ ^[[:space:]]*-[[:space:]]*\"(.*)\"[[:space:]]*$ ]] || continue
 		matches "$rel" "${BASH_REMATCH[1]}" && { hit=1; break; }

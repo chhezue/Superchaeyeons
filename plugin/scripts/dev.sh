@@ -10,7 +10,7 @@
 # 설정 파일은 프로젝트에서 DEV_CONF → 저장소 루트 dev.conf → scripts/dev.conf 순으로 찾는다. scripts/dev.conf는 setup이
 # 골격(skills/setup/references/dev.conf)을 복사해 채운다. 하네스 원본처럼 루트에 둘 이유가 있는 저장소만 루트 dev.conf를 둔다.
 #
-# 종료 코드: 0 성공(값이 "없음"인 동사 포함) · 1 실패 · 2 환경 없음(설정 파일·키 · 컨테이너 런타임 · 포트 점유 · 위험 명령 차단)
+# 종료 코드: 0 성공(값이 "없음"인 동사 포함) · 1 실패 · 2 검사 미실행 또는 환경 없음(설정 파일·키 · 컨테이너 런타임 · 포트 점유 · 위험 명령 차단)
 #
 # 출력 — 대화에 들어가는 양을 줄이려고 고정한다. 전체 출력은 <LOG_DIR>/<동사>.log에 덮어쓰고, 필요할 때만 그 파일을 본다.
 #   성공: `dev <동사>: 통과 — <요약>` 한 줄
@@ -146,6 +146,18 @@ run_test() {
 	none "$cmd" && { echo "dev test: $cmd"; exit 0; }
 	local a; for a in "$@"; do cmd+=" $(printf '%q' "$a")"; done
 	guard_check "$cmd"
+	# 초 단위 시간 비교로 직전 실행의 파일을 다시 집계하지 않도록 변경 전 서명을 보존한다.
+	local previous
+	if [[ "$report" == junit:* ]]; then
+		previous="$(python3 -I - "${report#junit:}" <<'PYTHON'
+import glob, json, os, sys
+def signature(path):
+    info = os.stat(path)
+    return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+print(json.dumps({f: signature(f) for f in glob.glob(sys.argv[1], recursive=True)}))
+PYTHON
+)" || env_missing "기존 검사 결과 확인 불가"
+	fi
 	local t0; t0=$(date +%s)
 	bash -c "$cmd" >"$log" 2>&1 </dev/null
 	local rc=$?
@@ -153,12 +165,15 @@ run_test() {
 	junit:*)
 		# 이번 실행이 쓴 결과 파일만 센다 — 이전 실행이 남긴 파일을 섞지 않는다
 		local summary
-		summary="$(python3 - "${report#junit:}" "$t0" <<'PY'
-import glob, os, sys, xml.etree.ElementTree as ET
-pattern, t0 = sys.argv[1], int(sys.argv[2])
+		summary="$(python3 -I - "${report#junit:}" 3<<<"$previous" <<'PY'
+import glob, json, os, sys, xml.etree.ElementTree as ET
+pattern = sys.argv[1]
+with os.fdopen(3) as prior:
+    previous = json.load(prior)
 total = failed = skipped = 0; rows = []
 for f in sorted(glob.glob(pattern, recursive=True)):
-    if os.path.getmtime(f) < t0 - 1:
+    info = os.stat(f)
+    if previous.get(f) == [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]:
         continue
     try:
         root = ET.parse(f).getroot()
@@ -191,11 +206,21 @@ PY
 		elif [ "$rc" -ne 0 ]; then
 			fail_out 1 "$(tail_lines "$log" 10)"   # 결과 파일이 없을 만큼 일찍 실패(컴파일 오류 등)
 		fi
+		if [ "$skipped" -eq "$total" ]; then
+			echo "dev test: 미실행 — 전체 ${total}개 건너뜀"
+			exit 2
+		fi
 		local skip=""; [ "${skipped:-0}" -gt 0 ] && skip=" · 건너뜀 $skipped"
 		echo "dev test: 통과 — 테스트 ${total}개${skip} · $(secs "$t0")"
 		;;
 	*)
 		[ "$rc" -eq 0 ] || fail_out 1 "$(tail_lines "$log" 10)"
+		local evidence
+		evidence="$(python3 -I "$plugin_root/scripts/completion-policy.py" "$log")" || env_missing "검사 결과 판정 불가"
+		if [ "$evidence" = empty ]; then
+			echo "dev test: 미실행 — 실행한 테스트 없음"
+			exit 2
+		fi
 		echo "dev test: 통과 — $(tail_lines "$log" 1 | sed 's/^  //')"
 		;;
 	esac

@@ -107,10 +107,10 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         if not isinstance(command, str):
             raise ValueError('도구 명령을 읽지 못했습니다')
         status = exit_status(data.get('tool_response'), tool)
-        if tool == 'Bash':
-            configured = conf.get('TEST_CMD', '').strip()
-            policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'),
-                                    init_globals={'test_words': configured.split(), 'test_cmd': configured, 'plugin_root': plugin})
+        configured = conf.get('TEST_CMD', '').strip()
+        policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'), init_globals={
+            'test_words': configured.split(), 'test_cmd': configured, 'plugin_root': plugin,
+            'settings': conf, 'project_root': root})
         if mode == 'pre':
             if tool == 'Bash':
                 stripped = policy['strip_heredocs'](command)
@@ -140,12 +140,12 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             return out
         if tool == 'apply_patch':
             entries = runpy.run_path(str(plugin / 'hooks/guard-tool-call.py'))['patch_entries'](command)
-            docs = runpy.run_path(str(plugin / 'scripts/completion-policy.py'))['DOC_EXT']
+            is_doc = policy['is_doc']
             targets = {}
             code_edited = False
             for raw, remains in entries:
                 path = (cwd / raw).resolve()
-                if path.suffix not in docs or Path(raw).suffix not in docs:
+                if not is_doc(str(path)) or not is_doc(str(cwd / raw)):
                     code_edited = True
                 if not path.is_relative_to(root):
                     merge(out, {'systemMessage': f'후처리 대상이 프로젝트 밖입니다 — {raw}'})
@@ -153,6 +153,8 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 targets[path] = remains
             if status != 1 and code_edited:
                 state['edited'], state['tested'] = True, False
+                state.pop('evidence', None)
+                state.pop('skipped_test', None)
                 state['generation'] += 1
             if status == 0:
                 for path, remains in targets.items():
@@ -211,12 +213,16 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             before_generation = state['generation']
             if edit_at >= 0:
                 state['edited'], state['tested'] = True, False
+                state.pop('evidence', None)
+                state.pop('skipped_test', None)
                 state['generation'] += 1
             if test_at >= 0 and test_at > edit_at:
                 failed = isinstance(text, str) and policy['FAILED'].search(text)
                 # dev.sh는 실행할 명령이 없어도 정상 종료한다. 이전 실행기 출력도 구분한다.
                 skipped = isinstance(text, str) and re.search(r'^dev test: 없음', text, re.M)
-                if skipped or (status == 2 and configured == 'scripts/dev.sh test'):
+                empty = policy['no_tests'](text) or (status == 2 and isinstance(text, str)
+                                                     and text.startswith('dev test: 미실행'))
+                if empty or skipped or (status == 2 and configured == 'scripts/dev.sh test'):
                     outcome = 'skipped'
                 elif status is None or started != before_generation:
                     outcome = 'unknown'
@@ -225,15 +231,16 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 else:
                     outcome = 'passed'
                 state['tested'] = outcome == 'passed'
+                state['evidence'] = [before_generation, configured, outcome]
                 # 실제 미실행은 보고할 수 있지만 성공 증거가 되지는 않는다.
                 state.pop('skipped_test', None)
-                if skipped and status == 0 and started == before_generation and not failed:
+                if (skipped or empty) and status in (0, 2) and started == before_generation and not failed:
                     state['skipped_test'] = [before_generation, configured]
                 if outcome == 'skipped':
                     merge(out, {'systemMessage': '전체 테스트 미실행 — 설정과 실행 환경을 확인하세요.'})
                     if 'skipped_test' in state:
                         merge(out, {'hookSpecificOutput': {'additionalContext': (
-                            '전체 테스트 미구성. 설정이 같으면 재시도하지 않는다. '
+                            '전체 테스트 미실행. 조건이 같으면 재시도하지 않는다. '
                             '변경 동작을 확인하는 안전한 개별 검사 하나를 실행하거나 마지막 편집 뒤의 동일한 결과를 쓴다. '
                             '불가능하면 이유를 밝힌다. 전체 미실행과 개별 결과를 구분해 보고한다.')}})
                 if status is not None:

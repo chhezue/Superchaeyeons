@@ -3,7 +3,7 @@ paths:
   - "**/docs/**/*.md"
   - ".harness/**/*.md"
   - "examples/**/*.md"
-  - ".github/**"
+  - ".github/**/*.md"
 ---
 
 # 문서 작성 규칙 (마크다운)

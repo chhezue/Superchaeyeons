@@ -11,7 +11,8 @@ def check(data, plugin, conf, state):
     policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'), init_globals={'plugin_root': plugin})
     configured = conf.get('TEST_CMD', '')
     skipped = state.get('skipped_test') == [state['generation'], configured.strip()]
-    if (state['edited'] and not state['tested'] and configured
+    passed = state.get('evidence') == [state['generation'], configured.strip(), 'passed']
+    if (state['edited'] and not passed and configured
             and not configured.startswith(('(없음)', '{'))
             and policy['claims_completion'](message, skipped)):
         display = policy['installed_test_command']() if configured == 'scripts/dev.sh test' else configured

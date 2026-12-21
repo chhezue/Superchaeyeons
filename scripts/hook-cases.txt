@@ -381,6 +381,7 @@ load-file-guidelines.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:
 load-file-guidelines.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~문서 작성 규칙 \(마크다운\)	{"session_id":"p4","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/docs/specs/cross-cutting/x.md"}}
 # 맞지 않는 파일 — 아무것도 넣지 않는다
 load-file-guidelines.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"$REPO/README.md"}}
+load-file-guidelines.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~documentation	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/README.md"}}
 load-file-guidelines.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"$REPO/scripts/verify.sh"}}
 # 프로젝트 밖 파일은 경로가 맞아 보여도 넣지 않는다
 load-file-guidelines.sh	-;STATE_DIR=$TMP/pinj;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out=	{"session_id":"p5","hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"/opt/other/src/FooTest.java"}}
@@ -688,3 +689,10 @@ check-codex-approval.py	-	2;out~deny;out~판정 불가	[]
 check-codex-approval.py	-	2;out~deny;out~판정 불가	[{"tool_name":"Bash","tool_input":{"command":"git status"}},{}]
 check-codex-approval.py	-;COMMIT_RE=^Feat:;COMMIT_CHECK=	2;out~deny	[{},{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Bad: test\""}}]
 check-codex-approval.py	-;ASK_PATHS=auth/**	3;out~1번;out~2번	[{"tool_name":"Bash","tool_input":{"command":"git push origin main"}},{"tool_name":"Write","tool_input":{"file_path":"auth/login","content":"x"}}]
+
+# 명세 상태는 프로젝트 표기와 무관하게 승인 전환을 확인한다.
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "> Status: Approved"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "---\nstatus: \"approved\"\n---"}}
+check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "> 상태: 승인"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "> Status: Draft"}}
+check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name": "Write", "tool_input": {"file_path": "design/test.md", "content": "본문 Approved"}}

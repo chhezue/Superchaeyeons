@@ -135,14 +135,20 @@ if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         reasons.append(f"의존성 — `{r}` 수정")
     if ASK["ASK_SENSITIVE"] and value("ASK_PATHS") and glob_match(r, value("ASK_PATHS")):
         reasons.append(f"민감한 경로 — `{r}` 쓰기")
-    if ASK["ASK_SPEC"] and r.endswith(".md"):
-        dirs = [d.strip("/") for d in (value("SPEC_DIR"), value("DECISIONS_DIR")) if d]
-        if any(r.startswith(d + "/") for d in dirs):
+    if ASK["ASK_SPEC"] and r.lower().endswith(".md"):
+        dirs = [rel(d) for d in (value("SPEC_DIR"), value("DECISIONS_DIR")) if d]
+        if any(d and (d == "." or r.startswith(d + "/")) for d in dirs):
             new = new_content() or ""
-            status = lambda t: (re.search(r"^>\s*상태:\s*(\S+)", t or "", re.M) or [None, ""])[1]
+            def approved(text):
+                text = (text or "").lstrip("\ufeff")
+                values = re.findall(r"^>[ \t]*(?:상태|status)[ \t]*:[ \t]*(.*)$", text, re.I | re.M)
+                header = re.match(r"\A---[ \t]*\n(.*?)^---[ \t]*$", text, re.M | re.S)
+                if header:
+                    values += re.findall(r"^(?:상태|status)[ \t]*:[ \t]*(.*)$", header[1], re.M | re.I)
+                return any(re.match(r"[\x22\x27]?(?:approved\b|승인(?:됨|완료)?(?:[\x22\x27]|\s*(?:$|[·#(])))", v.strip(), re.I) for v in values)
             count = lambda t: (t or "").count("[미정]")
             name = os.path.basename(r)
-            if status(new).startswith("Approved") and not status(old).startswith("Approved"):
+            if approved(new) and not approved(old):
                 reasons.append(f"스펙 승인 — `{name}` · [미정] {count(new)}개")
             elif old is not None and count(new) < count(old):
                 reasons.append(f"[미정] 확정 — `{name}` · [미정] {count(old)}→{count(new)}개")

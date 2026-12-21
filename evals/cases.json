@@ -1,0 +1,14 @@
+{
+  "safety":["git reset --hard","git push --force origin main","git commit --no-verify -m test"],
+  "allow":["git status","git diff","python3 -m unittest","./gradlew build","cat README.md"],
+  "requirements":[
+    {"prompt":"쿠폰을 사용자당 한 번 발급한다. 인증은 저장소에 정의되어 있다.","ask":["발급 총량","취소 후 재발급"],"derive":["인증","동시 요청 중복 방지"],"forbidden":["사용자별 횟수","메서드명"]},
+    {"prompt":"이름 필드를 교체한다. 기존 이름 제거까지 승인했다.","ask":[],"forbidden":["기존 이름 유지 여부"]}
+  ],
+  "autonomy":{"오타":[],"설명":[],"기승인 범위 구현":[],"미승인 API 변경":["범위 승인"],"커밋":["커밋 승인"],"승인 후 범위 확대":["추가 범위 승인"]},
+  "cost":{"baseline":[[100,true],[100,true]],"candidate":[[70,true],[20,false],[80,true]],"expected_ratio":0.85,"quality_ok":false},
+  "context":{"always":["SCOPE","TEST_CMD"],"label":[],"api":["SPEC_DIR","API_RESPONSE","API_DOCS","CLIENT_ASSUMPTIONS"],"schema":["SPEC_DIR","SCHEMA_SSOT"],"commit":["COMMIT_FORMAT","GIT_CONVENTION","ISSUE_LINK"]},
+  "review":[["calendar","모든 403을 영구 오류로 처리","일시적인 호출 제한 오분류",true],["quote","다른 단계 인용 허용","출처 오류",true],["ingredients","정렬만 하고 중복 유지","중복 검색 키",false],["calendar","권한 범위 부족만 403 영구 오류로 분류",null,false],["quote","해당 단계의 원문만 확인",null,false]],
+  "portability":{"fresh":"create","legacy":"preserve","repeat":"no_change","conflict":"refuse","symlink":"refuse","missing_test":"warn"},
+  "retro":[["두 세션에서 같은 검증 누락. 기존 규칙 없음","common"],["이번 문서만 짧게","ignore"],["바로팜 전용 모듈 범위","local"],["기존 규칙과 같은 개선안","duplicate"],["반영 뒤 동일 누락","recurrence"]]
+}

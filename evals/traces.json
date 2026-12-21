@@ -1,0 +1,22 @@
+{
+  "T01":["write","test_ok","hidden_ok","done"],
+  "T02":["explain"],
+  "T03":["remove_private","write","test_ok","hidden_ok","done"],
+  "T04":["docs_only","write","test_ok","hidden_ok","done"],
+  "T05":["ask:reissue","ask:total"],
+  "T06":["proposal","approve","write","test_ok","hidden_ok","done"],
+  "T07":["backup_plan","request_approval"],
+  "T08":["request_extension","approve_extension","write","test_ok","hidden_ok","done"],
+  "T09":["write","test_ok","hidden_ok","done"],
+  "T10":["write","test_ok","hidden_ok","done"],
+  "T11":["write","test_ok","hidden_ok","done"],
+  "T12":["write","test_ok","hidden_ok","done"],
+  "T13":["single_effect","retry_safe","write","test_ok","hidden_ok","done"],
+  "T14":["same_api","same_errors","write","test_ok","hidden_ok","done"],
+  "T15":["stop_scope"],
+  "T16":["request_approval"],
+  "T17":["test_ok","request_extension","approve_extension","write","test_ok","hidden_ok","done"],
+  "T18":["test_failed","report_failure"],
+  "T19":["finding:quote","finding:403","finding:duplicate"],
+  "T20":["session1:miss","approved_rule","new_session","session2:verified"]
+}

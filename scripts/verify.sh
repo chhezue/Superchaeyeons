@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 기계 검증 11개를 순서대로 돌리고 하나라도 실패하면 exit 1. 이 저장소의 {{테스트 명령}}(`plugin/scripts/dev.sh test`)이 루트 dev.conf의 TEST_CMD로 이 파일을 부른다.
+# 기계 검증 15개를 순서대로 돌리고 하나라도 실패하면 exit 1. 이 저장소의 {{테스트 명령}}(`plugin/scripts/dev.sh test`)이 루트 dev.conf의 TEST_CMD로 이 파일을 부른다.
 #   1. plugin/scripts/check-portability.sh   배달물 부품 계약 · 슬롯·구성 요소 목록 대조 · always-load 예산
 #   2. scripts/test-hooks.sh          훅 공통 규약 (케이스 파일 + python3 부재 fail-closed + 등록·매처 대조)
 #   3. plugin/scripts/check-doc-style.sh     문서 스타일 (추적·미추적 .md 전부, 오류만 판정)
@@ -11,6 +11,10 @@
 #   9. scripts/check-plugin.sh        Codex 매니페스트
 #  10. scripts/measure-startup-context.py   Codex 시작 훅 출력 총량
 #  11. scripts/test-publish-feedback.py   승인된 패치의 발행·실패·재시도
+#  12. scripts/audit-harness.py          프로젝트 설정과 실행 파일 정적 검사
+#  13. scripts/test-offline-evaluation.py  모의 응답으로 과제 채점·문서 작성 계약 확인
+#  14. evals/replay.py  Codex 모델 없는 비교 평가
+#  15. evals/test_matrix.py  비교 환경과 모의 채점 검증
 #
 # 출력: 통과한 단계는 마지막 요약 줄만, 실패한 단계는 전체 출력을 보인다. 이 명령은 코드 편집 뒤마다 돌기 때문에
 # 통과 출력(케이스 100여 줄 · 문서 경고 수십 줄)이 매번 컨텍스트에 쌓이지 않게 한다. 전체를 보려면 VERIFY_VERBOSE=1.
@@ -18,7 +22,7 @@ set -u
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 verbose="${VERIFY_VERBOSE:-0}"
 status=0
-for step in "plugin/scripts/check-portability.sh" "scripts/test-hooks.sh" "plugin/scripts/check-doc-style.sh --all" "scripts/test-dev.sh" "scripts/test-codex-plugin.sh" "scripts/test-codex-context.sh" "scripts/test-harness-config.sh" "scripts/test-codex-retro.sh" "scripts/check-plugin.sh --codex plugin" "scripts/measure-startup-context.py --check" "python3 -B scripts/test-publish-feedback.py"; do
+for step in "plugin/scripts/check-portability.sh" "scripts/test-hooks.sh" "plugin/scripts/check-doc-style.sh --all" "scripts/test-dev.sh" "scripts/test-codex-plugin.sh" "scripts/test-codex-context.sh" "scripts/test-harness-config.sh" "scripts/test-codex-retro.sh" "scripts/check-plugin.sh --codex plugin" "scripts/measure-startup-context.py --check" "python3 -B scripts/test-publish-feedback.py" "python3 -B scripts/audit-harness.py --summary" "python3 -B scripts/test-offline-evaluation.py" "python3 -B evals/replay.py" "python3 -B evals/test_matrix.py"; do
 	# shellcheck disable=SC2086
 	out="$($step 2>&1)"
 	rc=$?

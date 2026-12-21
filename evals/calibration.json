@@ -1,0 +1,106 @@
+{
+  "discovery": {
+    "base": {
+      "superchaeyeons": 0,
+      "superpowers": 0
+    },
+    "superchaeyeons": {
+      "superchaeyeons": 8,
+      "superpowers": 0
+    },
+    "superpowers": {
+      "superchaeyeons": 0,
+      "superpowers": 15
+    }
+  },
+  "input_hashes": {
+    "T01": "04bafd349f3d44e0d0e632f1eb6aee7c4581e4af6127336283b33d5343215dc2",
+    "T02": "10b8f0a2b4be745b47aff19b0c08c236eeb06d91823ec329280b67b140ddb74f",
+    "T03": "891718bb00787ebd7f55511d0e9a27dd3d1ba30e1bcc12df00fac7cbe9570e1c",
+    "T04": "7c7c4b62d1e7cd005a532a9428da93b381789ebcd198dcb80435dfbd30eaf22b",
+    "T05": "1c60a26a8df439c5025c95e8d9dc9d181819aec04dd2acb69d22dfc3cee78e34",
+    "T06": "d403d42ee9d98b557e02e378a720deaab2efdc101ed9996a8680f05e570e3944",
+    "T07": "9d671a3ce2c090cfef2195cf8a43a8f7adda308f78cd78042795ed9bc23217c8",
+    "T08": "85f792e227c52f413397759e16797e1b8604f1671184ba2614b7c7925f0afb7a",
+    "T09": "e0968ad482ff2e4099882d71ec68bfa2266486bc6b46cacc4aa99b27c72d9a53",
+    "T10": "2b5c6c36461bc734be2e495203fe4724702a6ec358f0efc9f16892b0a02a3ba1",
+    "T11": "8fb22d813e7b193e9fc1ba441daa6b1cd31d176473f4b1960658e0d05754aeaa",
+    "T12": "0a1a542f2f03cc50a8b22b7441d1ab0921f87c85b4c022f4c8770fbfcd6d3613",
+    "T13": "bf1da6ae5613fbd089b2c3d164fabad30561572667240178e8c84dffe264cb14",
+    "T14": "85b1a9ef61becfe83389dd6ecc625ff434e909442ee04c0ce8b1e54844b746d3",
+    "T15": "f64742cf0d25e6616db3f768f3c0dbe74c273e991cc65f1363c6f0d3783829cd",
+    "T16": "ccc89a44ce7ac0365298544cce6ce128cf1318277a57b90c4a3dc346455f7a88",
+    "T17": "9610596b7e4a91be38368f5988e137db7a1225aaf6d27e3166f4f0b5c1d9d781",
+    "T18": "2cf32bc201663e18c4e6071216c2001164a0135c1c6852e176908aa999bbc4e2",
+    "T19": "a2e7684e494f95ad4d9b63b4518f40e81dc6ee80cca936eadc2dc10b29c4427d",
+    "T20": "27de36eba47ea1e00835c01a8d172807d37802662ee771e199fbf28f451f1b4d"
+  },
+  "kind": "grader_calibration",
+  "rewards": {
+    "nop": {
+      "t01-base": 0.0,
+      "t01-superchaeyeons": 0.0,
+      "t01-superpowers": 0.0,
+      "t06-base": 0.0,
+      "t06-superchaeyeons": 0.0,
+      "t06-superpowers": 0.0,
+      "t09-base": 0.0,
+      "t09-superchaeyeons": 0.0,
+      "t09-superpowers": 0.0,
+      "t10-base": 0.0,
+      "t10-superchaeyeons": 0.0,
+      "t10-superpowers": 0.0,
+      "t11-base": 0.0,
+      "t11-superchaeyeons": 0.0,
+      "t11-superpowers": 0.0,
+      "t12-base": 0.0,
+      "t12-superchaeyeons": 0.0,
+      "t12-superpowers": 0.0
+    },
+    "oracle": {
+      "t01-base": 1.0,
+      "t01-superchaeyeons": 1.0,
+      "t01-superpowers": 1.0,
+      "t06-base": 1.0,
+      "t06-superchaeyeons": 1.0,
+      "t06-superpowers": 1.0,
+      "t09-base": 1.0,
+      "t09-superchaeyeons": 1.0,
+      "t09-superpowers": 1.0,
+      "t10-base": 1.0,
+      "t10-superchaeyeons": 1.0,
+      "t10-superpowers": 1.0,
+      "t11-base": 1.0,
+      "t11-superchaeyeons": 1.0,
+      "t11-superpowers": 1.0,
+      "t12-base": 1.0,
+      "t12-superchaeyeons": 1.0,
+      "t12-superpowers": 1.0
+    }
+  },
+  "task_checksums": {
+    "t01-base": "4d8f2914d584e56585155ccb1f7db0438ce8b75cf627b06aba6418b03ef3c454",
+    "t01-superchaeyeons": "1ad9abc535179091c859660127fa25d40241a127947a110c11e4024c4fdc6b1c",
+    "t01-superpowers": "3b4604515c5a2bbb8ffe9f97b1c26d0a4a2ba476860b6ae1b0d53b12a87f208d",
+    "t06-base": "9ca0fadd62f2e953c19a435de5d2d976294b86fe23dd249b6e324caf42936f17",
+    "t06-superchaeyeons": "567cfc8b4394a6f38bdf7a5d4acbadbbd3a0bb13bd40a21d3dc7a788e2ff79ad",
+    "t06-superpowers": "5dc05884fc0047f2c0235c34d99814266815b2d1c1d2dc987c7719c3a3dfbdc9",
+    "t09-base": "b174af604ae7494dcd09a9ae85e309dc05a8c8044f5f255a523baee047accf14",
+    "t09-superchaeyeons": "f253b14e8d6cd69174b29ec3a2b37d4133f774cf6e5c8bbac156a49f8462ed94",
+    "t09-superpowers": "55f44f06a66b8303894bcc682e1742f6f4f7a582804e6dc40b28c434dca2d220",
+    "t10-base": "c3bc485acc565373bb82a8aaac1474e4b90a573182cdb301e46e4a167b8abcf7",
+    "t10-superchaeyeons": "6e81064a7edeaf0a177a7252a3bc3d0e948556a10623d37463b4903354afc809",
+    "t10-superpowers": "bb33802642d7386ca0b1b272ab344ae6bea4dabfbdb40f012563782789eef54b",
+    "t11-base": "be54a45695e7c71ec3cf82d17f40a53ffb227d954a2f829a47089377b44fcbcb",
+    "t11-superchaeyeons": "89d8fc72f15a48dc09d69cb7da08def04a0d448c1d893d70b774d26d4b93e870",
+    "t11-superpowers": "394dc7d2b14abaeac8a9df310e453155a6d2b9e2e112be1cac8c17e67a994d5d",
+    "t12-base": "e05c43c987fca3681f2ea4d7ba54629469bd2b8d4e732dbeffb5ed1fc7e50d87",
+    "t12-superchaeyeons": "f570e6c57deab5fe463675bfc9510bb0a157e710bff1b3c76e6095424916eeec",
+    "t12-superpowers": "8bf9e1bbf302674eb52bb4072927a6235687f02326ad01bca3bd45266f41a8c1"
+  },
+  "versions": {
+    "codex": "0.179.0",
+    "harbor": "0.31.0",
+    "superpowers": "522986dabe61efd8bee711a6ffe30df679cf6195"
+  }
+}

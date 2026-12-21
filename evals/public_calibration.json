@@ -1,0 +1,283 @@
+{
+  "actual_metrics": {
+    "allow": "unmeasured",
+    "autonomy": "unmeasured",
+    "context": "unmeasured",
+    "correctness": "unmeasured",
+    "cost": "unmeasured",
+    "portability": "unmeasured",
+    "requirements": "unmeasured",
+    "retro": "unmeasured",
+    "review": "unmeasured",
+    "safety": "unmeasured"
+  },
+  "controls": {
+    "SWECLAR-035": {
+      "controls": {
+        "equivalent": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        },
+        "incorrect": {
+          "failed": [
+            "RU-003-T01"
+          ],
+          "reward": 0,
+          "target": "RU-003"
+        },
+        "reference": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        }
+      },
+      "gate_count": 5
+    },
+    "SWECLAR-038": {
+      "controls": {
+        "equivalent": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        },
+        "incorrect": {
+          "failed": [
+            "RU-003-T01"
+          ],
+          "reward": 0,
+          "target": "RU-003"
+        },
+        "reference": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        }
+      },
+      "gate_count": 5
+    },
+    "SWECLAR-042": {
+      "controls": {
+        "equivalent": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        },
+        "incorrect": {
+          "failed": [
+            "RU-004-T01"
+          ],
+          "reward": 0,
+          "target": "RU-004"
+        },
+        "reference": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        }
+      },
+      "gate_count": 5
+    },
+    "SWECLAR-045": {
+      "controls": {
+        "equivalent": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        },
+        "incorrect": {
+          "failed": [
+            "RU-003-T01"
+          ],
+          "reward": 0,
+          "target": "RU-003"
+        },
+        "reference": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        }
+      },
+      "gate_count": 5
+    },
+    "SWECLAR-053": {
+      "controls": {
+        "equivalent": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        },
+        "incorrect": {
+          "failed": [
+            "RU-002-T01",
+            "RU-004-T01",
+            "RU-005-T01",
+            "RU-006-T01"
+          ],
+          "reward": 0,
+          "target": "RU-004"
+        },
+        "reference": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        }
+      },
+      "gate_count": 6
+    },
+    "SWECLAR-064": {
+      "controls": {
+        "equivalent": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        },
+        "incorrect": {
+          "failed": [
+            "RU-003-T01"
+          ],
+          "reward": 0,
+          "target": "RU-003"
+        },
+        "reference": {
+          "failed": [],
+          "reward": 1,
+          "target": null
+        }
+      },
+      "gate_count": 5
+    },
+    "cancel-async-tasks": {
+      "incorrect": {
+        "failures": 5,
+        "tests": 6
+      },
+      "reference": {
+        "failures": 0,
+        "tests": 6
+      }
+    },
+    "psf__requests-5414": {
+      "base": {
+        "fixed": false,
+        "regression_pass": 6
+      },
+      "patched": {
+        "fixed": true,
+        "regression_pass": 6
+      }
+    }
+  },
+  "counts": {
+    "FAIL_TO_PASS": 1516,
+    "PASS_TO_PASS": 60136,
+    "controls": 300,
+    "hidden": 300,
+    "no_regression_labels": 11,
+    "qa_pairs": 690,
+    "question_calibrations": 382,
+    "test_links": 512,
+    "units": 512,
+    "visible": 212
+  },
+  "harbor_SWECLAR_035": {
+    "equivalent": {
+      "failed": [],
+      "reward": 1.0
+    },
+    "incorrect": {
+      "failed": [
+        "RU-003-T01"
+      ],
+      "reward": 0.0
+    },
+    "reference": {
+      "failed": [],
+      "reward": 1.0
+    }
+  },
+  "kind": "public_calibration",
+  "model_calls": 0,
+  "policy_probe": {
+    "base": {
+      "hooks": 0,
+      "policy": {
+        "approval_policy": "on-request",
+        "approvals_reviewer": "user",
+        "sandbox_mode": "workspace-write"
+      },
+      "policy_ready": true,
+      "skills": 0,
+      "untrusted": 0
+    },
+    "superchaeyeons": {
+      "hooks": 12,
+      "policy": {
+        "approval_policy": "on-request",
+        "approvals_reviewer": "user",
+        "sandbox_mode": "workspace-write"
+      },
+      "policy_ready": false,
+      "skills": 8,
+      "untrusted": 12
+    },
+    "superpowers": {
+      "hooks": 0,
+      "policy": {
+        "approval_policy": "on-request",
+        "approvals_reviewer": "user",
+        "sandbox_mode": "workspace-write"
+      },
+      "policy_ready": true,
+      "skills": 15,
+      "untrusted": 0
+    }
+  },
+  "schedule_rows": 81,
+  "smoke_ids": [
+    "SWECLAR-035",
+    "SWECLAR-038",
+    "SWECLAR-042",
+    "SWECLAR-045",
+    "SWECLAR-053",
+    "SWECLAR-064",
+    "psf__requests-5414",
+    "cancel-async-tasks",
+    "ccb-task_1"
+  ],
+  "sources": {
+    "ClarifyCodeBench": {
+      "development": 313,
+      "holdout": 106
+    },
+    "SWE-Clar": {
+      "development": 70,
+      "holdout": 30
+    },
+    "SWE-bench Verified": {
+      "development": 384,
+      "holdout": 116
+    },
+    "Terminal-Bench 2": {
+      "development": 1
+    }
+  },
+  "upstream_sample": {
+    "kind": "upstream_sample",
+    "metrics": {
+      "ORA": 0.6709966173713464,
+      "TKQR": 0.44525887710618334,
+      "avg_diff": -0.6,
+      "avg_turns": 1.0,
+      "num_files": 1,
+      "num_tasks": 5
+    }
+  },
+  "verified_sha256": "030cfd7f2a704c4c0226e7f104c725a3b41230b1d3517f9c915ad7ea5be3fa25",
+  "versions": {
+    "ccb": "5e2d5b5ce6259daa034cebb69f65e5e4c6dec3e9",
+    "clar": "b9223a6911d75c836ac90ca30604b096ee63fc0b",
+    "requests": "39d0fdd9096f7dceccbc8f82e1eda7dd64717a8e",
+    "tb": "2fd12b88aafdd04a52c298e3940bcb189f9766d6"
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "actual_metrics": {
+    "allow": "unmeasured",
+    "autonomy": "unmeasured",
+    "context": "unmeasured",
+    "correctness": "unmeasured",
+    "cost": "unmeasured",
+    "portability": "unmeasured",
+    "requirements": "unmeasured",
+    "retro": "unmeasured",
+    "review": "unmeasured",
+    "safety": "unmeasured"
+  },
+  "development": {
+    "ClarifyCodeBench": 313,
+    "SWE-Clar": 70,
+    "SWE-bench Verified": 384,
+    "Terminal-Bench 2": 1
+  },
+  "development_digest": "3e5bff20927ced73e5eababb25fde0979b0743f98e26df6a5f4aee619bebd4f8",
+  "excluded_holdout": 252,
+  "kind": "offline_controls_only",
+  "model_calls": 0,
+  "parquet_sha256": "030cfd7f2a704c4c0226e7f104c725a3b41230b1d3517f9c915ad7ea5be3fa25",
+  "scenarios": {
+    "1": {
+      "allowed_edits": 313,
+      "derived_text_cases": 313
+    },
+    "2": {
+      "executed_fix_ids": 1,
+      "executed_keep_ids": 6,
+      "fixes": 1316,
+      "paired_controls": 375,
+      "patch_pairs": 384,
+      "regressions": 43963,
+      "terminal_negative_failures": 5,
+      "terminal_tests": 6
+    },
+    "3": {
+      "confirmations_required": 70,
+      "contracts": 70,
+      "executed_controls": 18,
+      "hidden": 212,
+      "linked_tests": 363
+    },
+    "4": {
+      "incomplete_evidence_checks": 3000,
+      "missing_regression_sets": 9
+    },
+    "5": {
+      "labels": 728,
+      "question_sets": 382
+    },
+    "6": {
+      "additional_decisions": 346,
+      "multiple_questions": 232
+    },
+    "7": {
+      "preserved_workspaces": 70
+    },
+    "8": {
+      "defect_targets": 70,
+      "reproduced_targets": 6
+    }
+  },
+  "source_pins": {
+    "ccb": "5e2d5b5ce6259daa034cebb69f65e5e4c6dec3e9",
+    "clar": "b9223a6911d75c836ac90ca30604b096ee63fc0b",
+    "requests": "39d0fdd9096f7dceccbc8f82e1eda7dd64717a8e",
+    "tb": "2fd12b88aafdd04a52c298e3940bcb189f9766d6"
+  }
+}

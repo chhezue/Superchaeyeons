@@ -1,6 +1,6 @@
 # Harness Map — 채운 예 (baro-farm-be · `baro-ai`)
 
-`init-harness` 1단계 실측(`scripts/init-harness-probe.sh ~/IdeaProjects/baro-farm-be baro-ai`, 2026-09-06)을 근거로 2단계 제안 형태로 채운 견본이다. 원본 저장소와 네 축이 전부 반대쪽이라, 슬롯·플래그만으로 표현되는지 확인하는 두 번째 케이스다. 실제 baro 저장소의 `harness-map.md`가 아니라 **이 하네스 v2가 baro에 붙었을 때의 모습**이다. 사람이 확인해야 할 값은 `[확인 필요]`로 남겼다.
+`setup` 1단계 실측(`scripts/setup-probe.sh ~/IdeaProjects/baro-farm-be baro-ai`, 2026-09-06)을 근거로 2단계 제안 형태로 채운 견본이다. 원본 저장소와 네 축이 전부 반대쪽이라, 슬롯·플래그만으로 표현되는지 확인하는 두 번째 케이스다. 실제 baro 저장소의 `harness-map.md`가 아니라 **이 하네스 v2가 baro에 붙었을 때의 모습**이다. 사람이 확인해야 할 값은 `[확인 필요]`로 남겼다.
 
 ## 축
 
@@ -16,8 +16,8 @@
 | 슬롯 | baro-ai 값 |
 |------|-----------|
 | `{{문서 루트}}` | `baro-ai/docs/` |
-| `{{작업 범위}}` | `baro-ai` — `deny-out-of-scope-write.sh`의 `SCOPE="baro-ai"`와 함께 고친다 |
-| `{{Git 컨벤션 SSOT}}` | (없음) — 루트 `.github/`는 5인 공용이라 파일을 둘 수 없다 → `core-task-steps` G2·G4가 SSOT |
+| `{{작업 범위}}` | `baro-ai` — `block-out-of-scope-writes.sh`의 `SCOPE="baro-ai"`와 함께 고친다 |
+| `{{Git 컨벤션 SSOT}}` | (없음) — 루트 `.github/`는 5인 공용이라 파일을 둘 수 없다 → `workflow` 승인·보고 규칙이 SSOT |
 | `{{스펙 저장소}}` | `baro-ai/docs/specs/` |
 | `{{현재동작 요약}}` | `[확인 필요]` — 후보 `baro-ai/docs/IMPLEMENTATION.md` |
 | `{{우선순위 SSOT}}` | `[확인 필요]` |
@@ -56,8 +56,7 @@
 |--------|---------|------|
 | 생성 문서 검증 | ☑ — 생성 API 문서를 쓴다면 | 회고 1 |
 | 하네스 자기 수정 | ❌ — `HARNESS_SELF_EDIT="0"` | 하네스를 붙여 쓰는 프로젝트의 기본값 |
-| Gemini 다듬기 | ❌ `[확인 필요]` — 켜면 사람용 문서와 커밋·PR 글이 Gemini 무료 등급으로 나간다 | 기본값. 켤지는 사용자에게 묻는다 |
 
 ## 이 견본이 증명하는 것
 
-네 축이 원본 저장소와 전부 반대인데도 core 규칙·스킬·에이전트·훅 본문은 한 줄도 바뀌지 않는다. 바뀌는 것은 이 파일의 값과 훅 상수 세 개(`SCOPE`·`HARNESS_SELF_EDIT`·`commit-msg` 정규식)뿐이다. 2026-09-05 이전 v1에서 baro가 `core-*.md`를 포함해 21개 파일을 고쳤던 것과 대비된다.
+네 축이 원본 저장소와 전부 반대인데도 공통 정책·스킬·에이전트·훅 본문은 한 줄도 바뀌지 않는다. 바뀌는 것은 이 파일의 값과 훅 상수 세 개(`SCOPE`·`HARNESS_SELF_EDIT`·`commit-msg` 정규식)뿐이다. 2026-09-05 이전 v1에서 baro가 `policies/`와 `guidelines/`를 포함해 21개 파일을 고쳤던 것과 대비된다.

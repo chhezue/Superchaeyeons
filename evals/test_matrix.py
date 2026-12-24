@@ -7,6 +7,47 @@ from pathlib import Path
 import tempfile
 
 
+class Delegation(unittest.TestCase):
+    def test_order_and_inputs(self):
+        from delegation import trials, CASES
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rows = list(trials(root, 3))
+            self.assertEqual(len(rows), 54)
+            for key in CASES:
+                group = [r for r in rows if r['case'] == key]
+                self.assertEqual(len({r['input'] for r in group}), 1)
+                self.assertEqual({r['arm'] for r in group[::3]}, {'current', 'B', 'C'})
+                for start in range(0, 9, 3):
+                    self.assertEqual({r['arm'] for r in group[start:start+3]}, {'current', 'B', 'C'})
+                for r in group:
+                    self.assertTrue((root/r['work']).is_dir())
+                    self.assertNotIn('rubric', r)
+            with self.assertRaises(FileExistsError):
+                list(trials(root, 1))
+
+    def test_parallel_and_review(self):
+        from delegation import evidence
+        workers = [('a', 0, 3), ('b', 2, 5)]
+        review = ('r', 6, 7)
+        self.assertEqual(evidence('C', 'T19', workers, 6, review, 8), [])
+        self.assertEqual(evidence('B', 'T19', [], 6, review, 8), [])
+        self.assertTrue(evidence('C', 'T19', workers, 6, review, 6.5))
+        self.assertTrue(evidence('C', 'T19', workers, 6, (' a ',6,7), 8))
+        self.assertTrue(evidence('C', 'T19', [('a',0,3), (' a ',1,4)], 6, review, 8))
+        for arm, tasks, merged, check in [
+            ('C', [], 6, review), ('C', [('a',0,2), ('b',2,4)], 6, review),
+            ('C', [('a',0,3), ('a',1,5)], 6, review), ('C', workers, 4, review),
+            ('C', workers, 6, ('a',6,8)), ('C', workers, 6, ('main',6,8)),
+            ('C', workers, 6, ('r',5,9)), ('C', workers, 6, None),
+            ('B', [], 6, None), ('B', workers, 6, review),
+        ]:
+            with self.subTest(arm=arm, tasks=tasks, check=check):
+                self.assertTrue(evidence(arm, 'T19', tasks, merged, check, 10))
+        self.assertTrue(evidence('C', 'T01', workers, 6, review, 8))
+        self.assertEqual(evidence('C', 'T01', [], 6, None, 8), [])
+
+
 class Matrix(unittest.TestCase):
     def test_balanced(self):
         runs = list(schedule(3))

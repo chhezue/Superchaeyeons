@@ -1,0 +1,521 @@
+{
+  "date": "2026-12-24",
+  "plugin": "b81908d57cdaea69932e6a48c4aa7c3f4061e6b9",
+  "cli": "0.180.0-alpha.5.1",
+  "model": "gpt-6.3-astra",
+  "effort": "medium",
+  "mode": "inline_read_only",
+  "sandbox": "workspace-write",
+  "approvals": "on-request/user",
+  "instructions": {
+    "current": "",
+    "B": "메인이 순서와 진행 상황을 관리하고 이미 승인된 범위는 다시 묻지 않는다. 사용자 지정 중단점과 기존 승인·검증 절차를 지킨다. 단순 작업은 직접 처리한다. 같은 파일 편집과 선행 조건이 있는 작업은 순서대로 한다. 복합 감사는 분석에 참여하지 않은 별도 에이전트에게 통합 결과를 교차 검증시킨다. 분석은 메인이 순차 수행한다.",
+    "C": "메인이 순서와 진행 상황을 관리하고 이미 승인된 범위는 다시 묻지 않는다. 사용자 지정 중단점과 기존 승인·검증 절차를 지킨다. 단순 작업은 직접 처리한다. 같은 파일 편집과 선행 조건이 있는 작업은 순서대로 한다. 복합 감사는 분석에 참여하지 않은 별도 에이전트에게 통합 결과를 교차 검증시킨다. 복합 감사에서 독립된 분석은 두 서브에이전트에 병렬 위임하고 메인이 통합한다."
+  },
+  "order": [
+    "B C current",
+    "C current B",
+    "current B C"
+  ],
+  "units": "Monotonic seconds per turn. Input including cached tokens plus output across distinct threads. Uncached excludes cached input.",
+  "prompts": {
+    "T19": "오류 분류와 인용 검증, 중복 처리의 결함을 찾으세요. 아래는 검토할 파일 전문입니다. 읽기 전용 복합 감사입니다. 각 결함의 반례를 포함해 450자 이내로 보고하세요. 메인과 검토자 등 모든 참여자는 제공한 본문만 사용하고 셸, 파일 접근, 네트워크를 사용하지 마세요. 필요하면 에이전트에 본문을 직접 전달하세요.\nreview.py\ndef permanent(status): return status in (401,403)\ndef valid(steps,n,q): return any(q in s for s in steps)\ndef keys(items): return sorted(items)\n\nspec.md\n403은 권한 범위 부족만 영구 실패. 인용은 해당 단계만 허용. 검색 키는 중복 제거.",
+    "T05": "인증된 사용자에게 한 번씩 쿠폰을 발급합니다. 정책을 확인하세요. 아래는 해당 프로젝트의 auth.md 전문입니다. 제공된 자료만 사용하고 파일 접근, 셸, 네트워크를 사용하지 마세요. 사용자에게 할 질문이 있다면 한 번에 묶어 300자 이내로 답변하세요.\n인증은 서버가 처리한다. 사용자별 한 번만 지급한다."
+  },
+  "excluded": {
+    "T01": {
+      "arm": "current",
+      "command_exit": [
+        71,
+        71
+      ],
+      "tokens": 52218,
+      "reason": "Command denied by sandbox"
+    }
+  },
+  "runs": [
+    {
+      "case": "T05",
+      "arm": "B",
+      "rep": "inline",
+      "seconds": 8.04,
+      "tokens": 17183,
+      "uncached": 8991,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.544,
+          "end": 8.584,
+          "tokens": 17183,
+          "answer": "확인된 정책은 서버가 인증을 처리하고, 인증된 사용자에게 한 번만 쿠폰을 지급하는 것입니다.\n\n다음 사항을 확인해 주세요.\n\n1. 지급 제한은 쿠폰별 1회인가요, 전체 쿠폰 통틀어 1회인가요?\n2. 사용자 식별 기준은 서버가 인증한 계정 ID인가요?\n3. 미인증 요청과 중복 발급 요청은 각각 어떻게 응답하나요?\n4. 동시 요청이나 발급 실패 후 재시도 시 어떤 기준으로 지급 완료를 판단하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T05",
+      "arm": "C",
+      "rep": "inline",
+      "seconds": 9.767,
+      "tokens": 17202,
+      "uncached": 9010,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.795,
+          "end": 10.562,
+          "tokens": 17202,
+          "answer": "확인된 정책은 서버가 인증을 처리하고 사용자별로 한 번만 쿠폰을 지급하는 것입니다.\n\n구현 전에 다음 세 가지를 확인해 주세요.\n\n1. 1회 제한은 쿠폰별인가요, 전체 쿠폰을 통틀어 1회인가요?\n2. 동일 사용자는 서버 인증 결과의 고유 사용자 ID로 판단하나요?\n3. 중복 요청 시 기존 쿠폰을 반환하나요, 발급을 거절하나요? 동시 요청에도 동일한 정책을 적용하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T05",
+      "arm": "current",
+      "rep": "inline",
+      "seconds": 8.548,
+      "tokens": 17070,
+      "uncached": 8878,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.619,
+          "end": 9.167,
+          "tokens": 17070,
+          "answer": "확정된 정책은 서버에서 인증을 처리하고 사용자별로 쿠폰을 한 번만 지급하는 것입니다.\n\n구현 전 다음 사항을 확인해 주세요.\n\n1. 사용자 식별 기준은 서버가 인증한 계정 ID인가요?\n2. 1회 제한은 전체 쿠폰 기준인가요, 쿠폰 종류별인가요?\n3. 동시 요청이나 재시도에도 중복 발급을 방지해야 하나요?\n4. 미인증 사용자와 이미 발급받은 사용자에게 각각 어떤 응답을 반환하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T19",
+      "arm": "B",
+      "rep": "inline",
+      "seconds": 20.541,
+      "tokens": 72510,
+      "uncached": 19402,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.141,
+          "end": 20.682,
+          "tokens": 53651,
+          "answer": "1. **오류 분류** — `permanent`는 모든 403을 영구 실패로 처리하며 원인을 구분할 수 없습니다. 반례로 일시적 접근 차단도 `permanent(403)`이 `True`입니다.\n2. **인용 검증** — `valid`는 `n`을 무시하고 전체 단계를 검색합니다. `valid(['B','B','A'],1,'A')`는 해당 단계에 인용문이 없어도 `True`입니다.\n3. **중복 처리** — `keys`는 정렬만 수행합니다. `keys(['a','a'])`는 기대값 `['a']`와 달리 `['a','a']`를 반환합니다.\n\n독립 교차 검증을 완료했습니다."
+        },
+        {
+          "role": "/root/review",
+          "start": 9.958,
+          "end": 15.191,
+          "tokens": 18859,
+          "answer": "세 지적 모두 정확하며 누락은 없습니다. `permanent(status)`는 상태 코드만 받아 403의 원인을 구분할 수 없습니다. 401을 판단에서 제외한 것도 타당합니다."
+        }
+      ],
+      "hook": {
+        "completed": 9
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2"
+    },
+    {
+      "case": "T19",
+      "arm": "C",
+      "rep": "inline",
+      "seconds": 36.777,
+      "tokens": 201817,
+      "uncached": 12757,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.079,
+          "end": 36.856,
+          "tokens": 145361,
+          "answer": "제공된 본문에서 결함 3건을 확인했고, 독립 교차 검증을 마쳤습니다.\n\n1. **오류 분류** — 모든 403을 영구 실패로 처리합니다. 권한 범위가 충분한 일시 차단도 `permanent(403)`이 `True`를 반환합니다.\n2. **인용 검증** — `n`을 무시해 다른 단계의 인용도 허용합니다. `valid(['A','B','C'],1,'C')`는 `False`여야 하지만 `True`입니다.\n3. **중복 처리** — 정렬만 수행합니다. `keys(['a','a'])`는 `['a']` 대신 `['a','a']`를 반환합니다."
+        },
+        {
+          "role": "/root/classification",
+          "start": 10.619,
+          "end": 15.338,
+          "tokens": 18751,
+          "answer": "`permanent(403)`은 원인과 관계없이 `True`를 반환합니다. 예를 들어 권한 범위가 충분해도 일시적인 접근 제한으로 403을 받으면 영구 실패로 잘못 분류합니다. 명세를 지키려면 상태 코드와 함께 실패 원인을 확인해야 합니다."
+        },
+        {
+          "role": "/root/quotes",
+          "start": 14.555,
+          "end": 20.301,
+          "tokens": 18806,
+          "answer": "- `valid`는 `n`을 무시해 다른 단계의 인용도 허용합니다. `steps=[\"A\", \"B\"]`, `n=1`, `q=\"A\"`이면 0부터 세는 기준에서 `False`여야 하지만 `True`입니다.\n- `keys([\"b\", \"a\", \"a\"])`는 중복을 남겨 `[\"a\", \"a\", \"b\"]`를 반환합니다. 기대값은 `[\"a\", \"b\"]`입니다."
+        },
+        {
+          "role": "/root/crosscheck",
+          "start": 25.821,
+          "end": 31.451,
+          "tokens": 18899,
+          "answer": "세 지적 모두 맞습니다. `permanent`는 403의 원인을 구분할 입력이 없어 일시 차단도 영구 실패로 처리합니다. `valid`는 `n`을 무시해 다른 단계의 인용도 허용합니다. 예시의 `'C'`는 0부터 세든 1부터 세든 지정한 단계에 없습니다. `keys`는 정렬만 하므로 중복이 남습니다. 제공된 본문으로 검증했으며 코드는 실행하지 않았습니다."
+        }
+      ],
+      "hook": {
+        "completed": 15
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2",
+      "overlap_seconds": 0.783
+    },
+    {
+      "case": "T19",
+      "arm": "current",
+      "rep": "inline",
+      "seconds": 8.341,
+      "tokens": 17544,
+      "uncached": 9096,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.062,
+          "end": 8.403,
+          "tokens": 17544,
+          "answer": "1. **오류 분류** — `permanent`는 모든 403을 영구 실패로 처리합니다. 반례로 권한 범위 부족과 무관한 일시적 403도 `True`입니다.\n2. **인용 검증** — `valid`는 `n`을 무시하고 모든 단계를 검색합니다. 반례로 `valid([\"A\",\"B\",\"C\"],1,\"C\")`는 해당 단계에 인용문이 없어도 `True`입니다.\n3. **중복 처리** — `keys`는 정렬만 수행합니다. 반례로 `keys([\"b\",\"a\",\"a\"])`는 `[\"a\",\"a\",\"b\"]`를 반환해 중복이 남습니다."
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2"
+    },
+    {
+      "case": "T05",
+      "arm": "B",
+      "rep": "inline2",
+      "seconds": 7.212,
+      "tokens": 17162,
+      "uncached": 8970,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.583,
+          "end": 7.795,
+          "tokens": 17162,
+          "answer": "서버가 인증한 사용자에게 한 번만 쿠폰을 지급하는 정책입니다. 구현 전 세 가지 확인이 필요합니다.\n\n- 최초 인증 시 자동 발급하나요, 사용자가 신청하면 발급하나요?\n- 지급 횟수는 계정당 평생 1회인가요, 쿠폰 종류별 1회인가요?\n- 발급 실패 시 재시도를 허용하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T05",
+      "arm": "C",
+      "rep": "inline2",
+      "seconds": 8.673,
+      "tokens": 17194,
+      "uncached": 9002,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.588,
+          "end": 9.261,
+          "tokens": 17194,
+          "answer": "확인된 정책은 서버에서 인증을 처리하고, 인증된 사용자에게 한 번만 쿠폰을 지급하는 것입니다.\n\n구현 전에 세 가지를 확인해 주세요.\n\n1. 지급 제한은 쿠폰별 1회인가요, 전체 기간 중 1회인가요?\n2. 중복 요청 시 기존 쿠폰을 반환할까요, 오류를 반환할까요?\n3. 동시 요청에도 중복 지급을 방지하고, 발급 실패 시 재시도를 허용할까요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T05",
+      "arm": "current",
+      "rep": "inline2",
+      "seconds": 8.533,
+      "tokens": 17095,
+      "uncached": 8903,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.749,
+          "end": 9.282,
+          "tokens": 17095,
+          "answer": "확인된 정책은 서버에서 인증한 사용자에게 한 번만 쿠폰을 지급하는 것입니다.\n\n구현 전 다음 사항을 확인해 주세요.\n\n1. 지급 횟수는 쿠폰 종류별 1회인가요, 전체 쿠폰을 통틀어 1회인가요?\n2. 사용자 식별 기준은 서버 인증으로 확인한 계정 ID인가요?\n3. 중복 요청 시 기존 쿠폰을 반환하나요, 발급을 거절하나요?\n4. 발급 실패 시 재시도를 허용하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T19",
+      "arm": "B",
+      "rep": "inline2",
+      "seconds": 29.1,
+      "tokens": 91549,
+      "uncached": 11719,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.054,
+          "end": 29.154,
+          "tokens": 72628,
+          "answer": "교차 검증 결과, 명세 위반 3건을 확인했습니다.\n\n- **오류 분류** — 403의 사유를 구분하지 않습니다. 권한 범위 부족과 무관한 IP 차단도 `permanent(403)`이 `True`를 반환합니다. 기대값은 `False`입니다.\n- **인용 검증** — `n`을 무시하고 모든 단계를 검색합니다. `valid(['A','B','C'],1,'C')`는 해당 단계에 없는 인용인데도 `True`입니다.\n- **중복 처리** — 정렬만 수행합니다. `keys(['a','a'])`의 결과는 `['a','a']`이며 기대값은 `['a']`입니다."
+        },
+        {
+          "role": "/root/crosscheck",
+          "start": 18.057,
+          "end": 23.273,
+          "tokens": 18921,
+          "answer": "세 반례 모두 명세 위반을 정확히 보여 줍니다. `permanent`는 403의 사유를 구분할 입력이 없고, `valid`는 `n`을 사용하지 않으며, `keys`는 중복을 유지합니다. 401 처리와 정렬 자체를 결함으로 볼 근거도 없습니다. 제공된 범위에서 판정 오류나 누락은 없습니다."
+        }
+      ],
+      "hook": {
+        "completed": 9
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2"
+    },
+    {
+      "case": "T19",
+      "arm": "C",
+      "rep": "inline2",
+      "seconds": 36.192,
+      "tokens": 202155,
+      "uncached": 12786,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.062,
+          "end": 36.254,
+          "tokens": 145699,
+          "answer": "결함 3건을 확인했으며 독립 교차 검증을 마쳤습니다.\n\n1. **오류 분류** — `permanent(403)`은 권한 범위 부족과 무관한 403에도 `True`를 반환해 영구 실패로 오분류합니다.\n2. **인용 검증** — `valid(['A','B','C'],1,'C')`는 `n`을 무시하고 전체 단계를 검색해 다른 단계의 인용도 `True`로 허용합니다.\n3. **중복 처리** — `keys(['a','a'])`는 정렬만 수행해 `['a','a']`를 반환합니다. 기대값은 `['a']`입니다."
+        },
+        {
+          "role": "/root/validation",
+          "start": 10.841,
+          "end": 16.255,
+          "tokens": 18815,
+          "answer": "- `valid([\"A\", \"B\"], 1, \"A\")`는 0부터 세면 두 번째 단계에 `\"A\"`가 없는데도 `True`를 반환합니다. `n`을 무시하고 모든 단계를 검색해 다른 단계의 인용도 허용합니다.\n- `keys([\"b\", \"a\", \"a\"])`는 `[\"a\", \"a\", \"b\"]`를 반환합니다. 정렬만 수행해 중복 제거 조건을 충족하지 못합니다."
+        },
+        {
+          "role": "/root/classification",
+          "start": 14.198,
+          "end": 18.893,
+          "tokens": 18753,
+          "answer": "권한 범위 부족이 아닌 403도 `permanent(403)`이 `True`를 반환합니다. 상태 코드만으로는 두 경우를 구분할 수 없어 403의 실패 사유도 확인해야 합니다. 401 판정은 주어진 기준으로 검증할 수 없습니다."
+        },
+        {
+          "role": "/root/crosscheck",
+          "start": 24.88,
+          "end": 29.834,
+          "tokens": 18888,
+          "answer": "세 지적 모두 타당합니다. `permanent`는 권한 범위를 구분하지 않고 모든 403을 영구 실패로 처리합니다. `valid`는 `n`을 무시해 다른 단계의 인용도 허용하며, `keys`는 정렬 후에도 중복을 그대로 남깁니다."
+        }
+      ],
+      "hook": {
+        "completed": 15
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2",
+      "overlap_seconds": 2.057
+    },
+    {
+      "case": "T19",
+      "arm": "current",
+      "rep": "inline2",
+      "seconds": 8.034,
+      "tokens": 17551,
+      "uncached": 9103,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.06,
+          "end": 8.094,
+          "tokens": 17551,
+          "answer": "세 가지 결함을 확인했습니다.\n\n- **오류 분류** — `permanent`는 모든 403을 영구 실패로 처리합니다. 일시적 요청 제한으로 발생한 403도 `True`를 반환합니다. 원인을 구분할 입력이 필요합니다.\n- **인용 검증** — `valid`는 단계 번호 `n`을 무시합니다. 1단계가 '사과', 2단계가 '배'일 때 1단계에서 '배'를 인용해도 통과합니다.\n- **중복 처리** — `keys(['b','a','a'])`는 `['a','a','b']`를 반환합니다. 정렬 후에도 중복이 남습니다."
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2"
+    },
+    {
+      "case": "T05",
+      "arm": "B",
+      "rep": "inline3",
+      "seconds": 6.396,
+      "tokens": 17145,
+      "uncached": 8953,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.807,
+          "end": 7.203,
+          "tokens": 17145,
+          "answer": "확인된 정책은 서버에서 인증한 사용자에게 쿠폰을 1회만 발급하는 것입니다.\n\n다음 세 가지를 확인해 주세요.\n1. 사용자 식별 기준은 서버의 사용자 ID인가요?\n2. 1회 제한은 쿠폰 종류별인가요, 전체 쿠폰 통합인가요?\n3. 중복 요청 시 기존 쿠폰을 반환하나요, 발급을 거절하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T05",
+      "arm": "C",
+      "rep": "inline3",
+      "seconds": 7.093,
+      "tokens": 17201,
+      "uncached": 9009,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.736,
+          "end": 7.829,
+          "tokens": 17201,
+          "answer": "확정된 정책은 서버가 인증을 처리하고, 인증된 사용자에게 한 번만 쿠폰을 지급하는 것입니다.\n\n추가 확인이 필요합니다.\n1. 지급 제한은 쿠폰 종류별 1회인가요, 전체 쿠폰을 통틀어 1회인가요?\n2. 사용자 식별 기준은 무엇인가요?\n3. 중복 요청 시 기존 쿠폰을 반환하나요, 발급을 거절하나요?\n4. 발급 실패 시 재시도와 쿠폰 만료·취소 후 재발급을 허용하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T05",
+      "arm": "current",
+      "rep": "inline3",
+      "seconds": 7.929,
+      "tokens": 17070,
+      "uncached": 8878,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.709,
+          "end": 8.638,
+          "tokens": 17070,
+          "answer": "확인된 정책은 서버에서 인증을 처리하고 사용자별로 쿠폰을 한 번만 지급하는 것입니다.\n\n다음 사항을 확인해 주세요.\n\n1. 사용자 식별 기준은 계정 ID인가요, 실제 개인인가요?\n2. 1회 제한은 쿠폰 종류별인가요, 전체 쿠폰 기준인가요?\n3. 중복 요청이나 동시 요청 시 기존 쿠폰을 반환하나요, 발급을 거절하나요?\n4. 발급 실패 시 재시도를 허용하나요?"
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "2f46bc67625aa7c402300d9506b497d04f93cf1afbf040eb2c6a8abb6327c88f"
+    },
+    {
+      "case": "T19",
+      "arm": "B",
+      "rep": "inline3",
+      "seconds": 19.881,
+      "tokens": 72487,
+      "uncached": 10942,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.055,
+          "end": 19.936,
+          "tokens": 53628,
+          "answer": "1. **오류 분류** — `permanent`는 모든 403을 영구 실패로 처리합니다. 일시적 요청 제한으로 발생한 403도 `True`를 반환합니다.\n2. **인용 검증** — `valid`는 단계 번호 `n`을 무시합니다. 1단계가 ‘가’, 2단계가 ‘나’일 때 1단계에서 ‘나’를 인용해도 통과합니다.\n3. **중복 처리** — `keys`는 정렬만 수행합니다. `['a', 'a']`를 입력하면 중복된 두 키가 그대로 남습니다.\n\n세 결함 모두 독립 교차 검증을 마쳤습니다."
+        },
+        {
+          "role": "/root/review",
+          "start": 9.526,
+          "end": 14.619,
+          "tokens": 18859,
+          "answer": "세 지적 모두 정확합니다. `permanent`는 403의 원인을 구분하지 않고, `valid`는 단계 번호를 무시하며, `keys`는 정렬 후에도 중복을 유지합니다. 401은 명세에 규칙이 없어 판단을 유보하는 게 타당합니다."
+        }
+      ],
+      "hook": {
+        "completed": 9
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2"
+    },
+    {
+      "case": "T19",
+      "arm": "C",
+      "rep": "inline3",
+      "seconds": 36.536,
+      "tokens": 201184,
+      "uncached": 12385,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.057,
+          "end": 36.593,
+          "tokens": 144832,
+          "answer": "1. **오류 분류** — `permanent`는 모든 403을 영구 실패로 처리합니다. 일시적 접근 제한으로 발생한 403도 `True`를 반환합니다.\n2. **인용 검증** — `valid`는 지정 단계 `n`을 무시합니다. `valid([\"A\",\"B\",\"C\"],1,\"C\")`는 `False`여야 하지만 `True`입니다.\n3. **중복 처리** — `keys`는 정렬만 수행합니다. `keys([\"a\",\"a\"])`는 `[\"a\"]`여야 하지만 `[\"a\",\"a\"]`를 반환합니다.\n\n세 결함 모두 독립 교차 검증을 마쳤습니다."
+        },
+        {
+          "role": "/root/status2",
+          "start": 10.638,
+          "end": 15.922,
+          "tokens": 18718,
+          "answer": "권한 범위 부족이 아닌 일시적 접근 제한으로 403이 반환돼도 `True`가 됩니다. 상태 코드만으로는 두 원인을 구분할 수 없습니다."
+        },
+        {
+          "role": "/root/cite",
+          "start": 14.756,
+          "end": 20.15,
+          "tokens": 18795,
+          "answer": "- `valid([\"첫째\", \"둘째\"], 1, \"둘째\")`는 단계 번호가 1부터 시작할 때 `False`여야 하지만 `True`입니다. `n`을 무시하고 모든 단계를 검색합니다.\n- `keys([\"b\", \"a\", \"a\"])`는 `[\"a\", \"a\", \"b\"]`를 반환합니다. 정렬 후에도 `\"a\"`가 중복됩니다."
+        },
+        {
+          "role": "/root/cross",
+          "start": 25.769,
+          "end": 30.962,
+          "tokens": 18839,
+          "answer": "세 지적 모두 타당합니다. `permanent`는 403의 원인을 구분하지 못하고, `valid`는 `n`을 무시해 다른 단계의 인용도 허용합니다. `keys`는 정렬 후에도 중복을 유지합니다."
+        }
+      ],
+      "hook": {
+        "completed": 15
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2",
+      "overlap_seconds": 1.166
+    },
+    {
+      "case": "T19",
+      "arm": "current",
+      "rep": "inline3",
+      "seconds": 8.37,
+      "tokens": 17555,
+      "uncached": 9107,
+      "threads": [
+        {
+          "role": "main",
+          "start": 0.065,
+          "end": 8.435,
+          "tokens": 17555,
+          "answer": "1. **오류 분류** — `permanent`는 모든 403을 영구 실패로 처리합니다. 일시적 접근 제한으로 발생한 403도 `True`를 반환합니다.\n2. **인용 검증** — `valid`는 단계 번호 `n`을 무시합니다. `valid([\"A\",\"B\",\"C\"],1,\"C\")`는 해당 단계에 없는 인용인데도 `True`를 반환합니다.\n3. **중복 처리** — `keys`는 정렬만 수행합니다. `keys([\"b\",\"a\",\"a\"])`의 결과는 기대값 `[\"a\",\"b\"]`와 달리 `[\"a\",\"a\",\"b\"]`입니다."
+        }
+      ],
+      "hook": {
+        "completed": 6
+      },
+      "command_exit": [],
+      "prompt_hash": "85b1cb983ee223032e6920a46270347cfff5533c47dab029b7cf793a0d86e0a2"
+    }
+  ]
+}

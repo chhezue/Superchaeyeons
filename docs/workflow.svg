@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="784" viewBox="0 0 960 784" role="img" aria-labelledby="title desc">
+  <title id="title">Superchaeyeons 개발 워크플로우</title>
+  <desc id="desc">AI가 요구사항을 분석하고 변경 영향을 판단합니다. 필요하면 사람이 명세를 승인하고, AI가 구현과 검증을 맡습니다. 커밋에는 별도 승인이 필요합니다. 훅은 위험 명령, 작업 범위, 테스트 실행과 완료 조건을 검사합니다. 회고를 요청하면 AI가 피드백을 분석하고 사람이 승인한 개선 사항을 다음 작업에 반영합니다.</desc>
+  <style>
+    text { font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; text-anchor: middle; fill: #303538; font-size: 21px; font-weight: 600 }
+    .section { fill: #fff; stroke: #e0e5e7; stroke-width: 1.5 }
+    .heading { font-size: 23px; font-weight: 700; fill: #191f23 }
+    .ai rect { fill: #e9f4f2; stroke: #238f85 }
+    .ai text { fill: #154f49 }
+    .human rect { fill: #eef0ff; stroke: #7987dd }
+    .human text { fill: #333e88 }
+    .neutral rect { fill: #f4f5f7; stroke: #969fad }
+    .hook rect { fill: #fff5df; stroke: #db982d }
+    .hook text { fill: #774f13 }
+    .role { font-size: 17px; font-weight: 700 }
+    .label { font-size: 17px; fill: #795809 }
+    .branch rect { fill: #fffaeb; stroke: #e7dcb9 }
+    .flow, .link { fill: none; stroke: #80898e; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; marker-end: url(#tip) }
+    .link { stroke-dasharray: 4 5 }
+    rect { stroke-width: 1.6 }
+  </style>
+  <defs>
+    <marker id="tip" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
+      <path d="M5 2l6 5-6 5" fill="none" stroke="#80898e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="960" height="784" fill="white"/>
+  <rect class="section" x="16" y="16" width="420" height="752" rx="14"/>
+  <rect class="section" x="524" y="16" width="420" height="370" rx="14"/>
+  <rect class="section" x="524" y="408" width="420" height="360" rx="14"/>
+  <text class="heading" x="226" y="59">개발 워크플로우</text>
+  <text class="heading" x="734" y="59">회고 및 개선</text>
+  <text class="heading" x="734" y="451">자동 검사 · Hooks</text>
+
+  <!-- 개발 요청과 승인 분기 -->
+  <g class="ai">
+    <rect x="96" y="86" width="260" height="72" rx="16"/>
+    <text x="226" y="113" class="role">AI</text>
+    <text x="226" y="141">요구사항 분석</text>
+  </g>
+  <path class="flow" d="M226 158v28"/>
+  <g class="neutral">
+    <rect x="96" y="192" width="260" height="58" rx="15" stroke-dasharray="4 4"/>
+    <text x="226" y="229">변경 영향 판단</text>
+  </g>
+  <path class="flow" d="M140 250v74"/>
+  <path class="flow" d="M318 250v181"/>
+  <g class="branch">
+    <rect x="83" y="269" width="114" height="34" rx="17"/>
+    <text class="label" x="140" y="292">승인 필요</text>
+    <rect x="261" y="269" width="114" height="34" rx="17"/>
+    <text class="label" x="318" y="292">위임 가능</text>
+  </g>
+  <g class="human">
+    <rect x="52" y="330" width="176" height="72" rx="16"/>
+    <text class="role" x="140" y="357">사람</text>
+    <text x="140" y="385">명세 승인</text>
+  </g>
+  <path class="flow" d="M140 402v29"/>
+  <g class="ai">
+    <rect x="96" y="437" width="260" height="72" rx="16"/>
+    <text x="226" y="464" class="role">AI</text>
+    <text x="226" y="492">구현</text>
+    <rect x="96" y="548" width="260" height="72" rx="16"/>
+    <text x="226" y="575" class="role">AI</text>
+    <text x="226" y="603">테스트 및 검증</text>
+  </g>
+  <path class="flow" d="M226 509v33"/>
+  <path class="flow" d="M226 620v61"/>
+  <g class="branch">
+    <rect x="159" y="632" width="134" height="34" rx="17"/>
+    <text class="label" x="226" y="655">커밋 요청 시</text>
+  </g>
+  <g class="human">
+    <rect x="96" y="687" width="260" height="64" rx="16"/>
+    <text class="role" x="226" y="711">사람</text>
+    <text x="226" y="737">커밋 승인</text>
+  </g>
+
+  <!-- 회고는 요청 시에만 실행하며 승인된 규칙을 다음 작업에 반영한다. -->
+  <g class="neutral">
+    <rect x="572" y="81" width="324" height="48" rx="14"/>
+    <text x="734" y="112" style="font-size:19px">회고 요청 시 사용자 피드백 분석</text>
+    <rect x="572" y="318" width="324" height="48" rx="14"/>
+    <text x="734" y="349">규칙 및 검증 절차 개선</text>
+  </g>
+  <path class="flow" d="M734 129v23"/>
+  <g class="ai">
+    <rect x="572" y="157" width="324" height="52" rx="14"/>
+    <text x="734" y="190">AI · 개선안 제안</text>
+  </g>
+  <path class="flow" d="M734 209v23"/>
+  <g class="human">
+    <rect x="572" y="237" width="324" height="52" rx="14"/>
+    <text x="734" y="271">사람 · 규칙 변경 승인</text>
+  </g>
+  <path class="flow" d="M734 289v24"/>
+  <path class="link" d="M572 342H492Q480 342 480 330V134Q480 122 468 122H363"/>
+  <g class="branch">
+    <rect x="402" y="149" width="156" height="34" rx="17"/>
+    <text class="label" x="480" y="172">다음 작업에 반영</text>
+  </g>
+
+  <!-- 구현과 검증 시점에 연결되는 검사 -->
+  <g class="hook">
+    <rect x="572" y="473" width="324" height="52" rx="14"/>
+    <text x="734" y="506">위험 명령 차단</text>
+    <rect x="572" y="546" width="324" height="52" rx="14"/>
+    <text x="734" y="579">작업 범위 보호</text>
+    <rect x="572" y="619" width="324" height="52" rx="14"/>
+    <text x="734" y="652">테스트 실행 확인</text>
+    <rect x="572" y="692" width="324" height="52" rx="14"/>
+    <text x="734" y="725">완료 조건 검사</text>
+  </g>
+  <path class="link" d="M356 460H468Q480 460 480 472V487Q480 499 492 499H565"/>
+  <path class="link" d="M356 486H398Q410 486 410 498V560Q410 572 422 572H565"/>
+  <path class="link" d="M356 585H468Q480 585 480 597V633Q480 645 492 645H565"/>
+  <path class="link" d="M356 605H398Q410 605 410 617V706Q410 718 422 718H565"/>
+</svg>

@@ -737,3 +737,8 @@ check-codex-approval.py	-;SPEC_DIR=design/elsewhere	0;out~allow	{"tool_name":"Wr
 check-codex-approval.py	-;DECISIONS_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/u.yml","content":"status: approved"}}
 check-codex-approval.py	-;SPEC_DIR=design	3;out~confirm	{"tool_name":"Write","tool_input":{"file_path":"design/v.md","content":"---\nstatus: Draft\n---\n> 상태: 승인"}}
 check-codex-approval.py	-;SPEC_DIR=design	0;out~allow	{"tool_name":"Write","tool_input":{"file_path":"design/w.md","content":"<!--\n> 상태: Approved\n-->"}}
+
+# 회고 제안은 현재 세션을 뺀 이전 세션 5개부터 한 번만 한다.
+notify-retro-candidates.sh	-;STORE=$TMP/retro;cp:AGENTS.md=$TMP/retro/sessions/1.jsonl;cp:AGENTS.md=$TMP/retro/sessions/2.jsonl;cp:AGENTS.md=$TMP/retro/sessions/3.jsonl;cp:AGENTS.md=$TMP/retro/sessions/4.jsonl;cp:AGENTS.md=$TMP/retro/sessions/5.jsonl	0;out~세션 4개;out!~회고를 제안	{"transcript_path":"/sessions/5.jsonl"}
+notify-retro-candidates.sh	-;STORE=$TMP/retro	0;out~세션 5개;out~회고를 제안;nofile:$TMP/retro/last-analysis	{}
+notify-retro-candidates.sh	-;STORE=$TMP/retro	0;out!~회고를 제안	{}

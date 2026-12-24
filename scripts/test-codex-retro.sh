@@ -7,6 +7,7 @@ set -u
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v python3 >/dev/null 2>&1 || { echo 'FAIL: python3 없음' >&2; exit 2; }
 python3 -I - "$repo_root" <<'PY'
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -396,6 +397,49 @@ def notice_command_runtime(f):
 
 
 case('Codex 첫 분석 안내에는 복사해도 기록이 섞이지 않도록 실행 모드를 명시한다', notice_command_runtime)
+
+
+def notice_threshold(f):
+    def suggested():
+        result = f.call('notice', {'hook_event_name': 'SessionStart', 'source': 'startup'})
+        return '회고를 제안' in result['hookSpecificOutput']['additionalContext']
+
+    folder = f.store / 'sessions'
+    folder.mkdir(parents=True)
+    def add(index):
+        path = folder / f'{index:064x}.jsonl'
+        path.write_text(json.dumps(f.feedback()) + '\n')
+        os.utime(path, (index, index))
+
+    current = hashlib.sha256(b'retro-fixture-session').hexdigest()
+    (folder / (current + '.jsonl')).write_text(json.dumps(f.feedback()) + '\n')
+    for index in range(1, 5):
+        add(index)
+    resumed = f.call('notice', {'hook_event_name': 'SessionStart', 'source': 'resume'})
+    require('세션 4개' in strings(resumed) and '회고를 제안' not in strings(resumed), '재개한 세션을 포함함')
+    add(5)
+    add(6)
+    candidates = f.store / 'candidates.md'
+    candidates.write_text('### 후보\n')
+    require('retro 스킬로 검토' in strings(f.call('notice')), '기존 후보 검토 안내가 사라짐')
+    candidates.unlink()
+    require(suggested() and not suggested(), '6개 누적 시 한 번만 제안하지 않음')
+    for index in range(7, 11):
+        add(index)
+    require(not suggested(), '4개 추가 뒤 다시 제안함')
+    add(11)
+    require(suggested(), '추가 5개 누적을 놓침')
+    state = f.store / 'last-analysis'
+    require(not state.exists(), '제안만으로 분석 상태를 생성함')
+    state.write_text('2026-01-01\n')
+    os.utime(state, (7, 7))
+    require(not suggested(), '마지막 분석 이전 세션도 집계함')
+    add(12)
+    require(suggested(), '분석 뒤 새로 누적된 5개를 놓침')
+    require(not f.backend_log.exists(), '제안하면서 분석 실행기를 호출함')
+
+
+case('후보 검토를 우선하고 미분석 세션이 5개씩 더 쌓이면 회고를 제안한다', notice_threshold)
 
 def analysis_link_outside(f):
     outside = f.base / 'outside-feedback.jsonl'

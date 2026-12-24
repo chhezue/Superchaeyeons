@@ -7,7 +7,8 @@
 Bash/command, Write/file_path/content, Edit/file_path/old_string/new_string. 패치는 파일별 변경 후 전문, 추적 삭제·이동 원본은 `git rm -- 경로`로 검사한다.
 
 - allow(0)는 동의가 아니다. confirm(3)·deny(2)는 묶음을 멈춘다.
-- confirm은 대상·영향·이유를 알리고 명시적 확인을 받는다. 승인 후 같은 범위는 재사용해 이어간다.
+- 판정 불가 사유가 있으면 confirm이어도 중단하고 원인을 해결한 뒤 재검사한다. 사용자 승인으로 대신할 수 없다.
+- 그 밖의 confirm은 대상·영향·이유를 알리고 명시적 확인을 받는다. 승인 후 같은 범위는 재사용해 이어간다.
 - deny는 우회 없이 선행 조건을 해결한다. 훅은 ask를 반환하지 않는다. 샌드박스 밖 prompt는 편집을 통제하지 않는다.
 
 전체 테스트는 프로젝트 루트에서 설정 표의 단독 Bash 명령으로 실행한다. Stop은 PreToolUse 표식과 PostToolUse 종료 코드·작업 폴더를 확인한다. 복합·미실행·진행 중·불명 응답은 제외한다. JSON 경고는 직접 검증한다.

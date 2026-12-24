@@ -190,6 +190,24 @@ def reuse_evidence(f):
 case('전체 성공만 재사용하고 미구성 명령 반복을 요구하지 않는다', reuse_evidence)
 
 
+def split_verification(f):
+    # Git 이벤트만 재생한다. 실제 커밋이나 원격 작업은 하지 않는다.
+    f.edit('docs/note.md')
+    require(not is_blocked(f.stop()), '일반 문서에 전체 검사 요구')
+    f.edit()
+    f.test(command=TEST_CMD + ' -k changed')
+    require(is_blocked(f.stop()), '부분 검사를 최종 성공으로 인정')
+    f.test()
+    for cmd in ('git diff --cached', 'git status --short', 'git log -1'):
+        f.test(command=cmd, response={'exit_code': 0, 'output': ''})
+        require(not is_blocked(f.stop()), '단순 조회 뒤 전체 검사 재요구')
+    f.edit('tests/test_app.py')
+    require(is_blocked(f.stop()), '테스트 변경 뒤 이전 전체 결과 재사용')
+
+
+case('문서·부분 검사·최종 검증과 이후 변경을 구분한다', split_verification)
+
+
 def partial_report(f):
     message = '개별 테스트 1개 통과. 전체 검사는 미구성으로 실행하지 못했습니다.'
     f.edit()
@@ -306,6 +324,8 @@ case('백엔드 검증 명령과 설정이 일치할 때만 전체 성공을 인
 
 def runtime(f):
     text = strings(f.call('runtime', {'hook_event_name': 'SessionStart'}))
+    require('판정 불가' in text and '재검사' in text and '사용자 승인으로 대신할 수 없다' in text,
+            '판정 불가와 일반 승인 요청을 구분하지 않음')
     require('check-codex-approval.py' in text and '승인' in text and '확인' in text,
             'Codex 사전 승인 검사와 명시적 확인 차이 안내가 없음')
 
@@ -834,6 +854,37 @@ def native_patch_failure(f):
 
 
 case('apply_patch의 native 실패 envelope이면 편집 성공으로 기록하지 않는다', native_patch_failure)
+
+def post_failure_invalidates(f):
+    plugin = f.base / 'copy'
+    shutil.copytree(REPO / 'plugin', plugin)
+    f.env['PLUGIN_ROOT'] = str(plugin)
+    f.edit()
+    f.test()
+    require(not is_blocked(f.stop()), '초기 성공 누락')
+    (plugin / 'hooks/load-file-guidelines.sh').write_text('exit 1\n')
+    f.edit()
+    require(is_blocked(f.stop()), '후처리 오류 뒤 편집 이전 성공을 재사용함')
+
+
+case('후처리 실패 전에도 기존 테스트 증거를 무효화한다', post_failure_invalidates)
+
+
+def structured_wrong_workdir(f):
+    subprocess.run(['git', 'init', '-q'], cwd=f.root, check=True)
+    sub = f.root / 'nested'
+    sub.mkdir()
+    f.edit()
+    event = dict(cwd=str(sub), tool_name='Bash', tool_use_id='sub',
+                 tool_input={'command': TEST_CMD})
+    f.call('pre', dict(event, hook_event_name='PreToolUse'))
+    f.call('post', dict(event, hook_event_name='PostToolUse',
+                        tool_response={'exit_code': 0, 'output': '1 passed in 0.1s'}))
+    require(is_blocked(f.stop()), '하위 폴더의 검사 결과를 전체 성공으로 인정함')
+
+
+case('구조화 응답도 프로젝트 루트에서 실행한 전체 검사만 인정한다', structured_wrong_workdir)
+
 
 def native_string_wrong_workdir(f):
     install_native_test_command(f)

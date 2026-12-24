@@ -95,6 +95,14 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
     lock_path = store / (sid + '.lock')
     if any(p.is_symlink() for p in (state_path, lock_path)):
         raise ValueError('세션 상태가 심볼릭 링크입니다')
+    def save():
+        # 저장 중 중단돼도 다음 호출에서 반쪽 JSON을 읽지 않게 같은 폴더에서 교체한다.
+        temp = state_path.with_suffix('.tmp')
+        if temp.is_symlink():
+            raise ValueError('임시 상태가 심볼릭 링크입니다')
+        temp.write_text(json.dumps(state))
+        os.replace(temp, state_path)
+
     out = {}
     with lock_path.open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -121,6 +129,8 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         command = data.get('tool_input', {}).get('command')
         if not isinstance(command, str):
             raise ValueError('도구 명령을 읽지 못했습니다')
+        workdir = data['tool_input'].get('workdir') or '.'
+        at_root = cwd.resolve() == root and (cwd / workdir).resolve() == root
         status = exit_status(data.get('tool_response'), tool)
         configured = conf.get('TEST_CMD', '').strip()
         policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'), init_globals={
@@ -136,7 +146,10 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                         raise ValueError('전체 테스트 시작 ID를 읽지 못했습니다')
                     pending = {'generation': state['generation'], 'command': command}
                     state['pending'][tool_id] = pending
-                    if configured and (command.strip() == configured or policy['is_installed_test'](command)):
+                    if at_root and configured and (command.strip() == configured or policy['is_installed_test'](command)):
+                        state.pop('evidence', None)
+                        state.pop('skipped_test', None)
+                        state['tested'] = False
                         # native Bash는 stdout만 전달한다. 단독 전체 테스트의 실제 종료 코드를
                         # 별도 셸에서 받은 뒤 호출별 표식으로 돌려받는다. 출력의 OK를 추측하지 않는다.
                         nonce = secrets.token_hex(16)
@@ -153,7 +166,7 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                         pending.update(nonce=nonce, wrapped=wrapped)
                         out = {'hookSpecificOutput': {'hookEventName': 'PreToolUse',
                             'permissionDecision': 'allow', 'updatedInput': dict(data['tool_input'], command=wrapped)}}
-            state_path.write_text(json.dumps(state))
+            save()
             return out
         if tool == 'apply_patch':
             entries = runpy.run_path(str(plugin / 'hooks/guard-tool-call.py'))['patch_entries'](command)
@@ -173,6 +186,7 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 state.pop('evidence', None)
                 state.pop('skipped_test', None)
                 state['generation'] += 1
+                save()  # 후처리가 실패해도 편집 이전 성공 기록을 남기지 않는다.
             if status == 0:
                 formatted = False
                 for path, remains in targets.items():
@@ -228,11 +242,13 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                         common('load-file-guidelines.sh', normalized, '--read', *seen)
                 except (OSError, ValueError, RuntimeError):
                     pass
-            started = pending if type(pending) is int else None
+            # 단독 전체 명령일 때만 pre가 호출 표식을 발급한다. 묶음 명령의 종료 코드는 검사 증거가 아니다.
+            started = None
             if isinstance(pending, dict) and command in (pending.get('command'), pending.get('wrapped')):
-                started = pending['generation']
                 command = pending['command']
                 nonce = pending.get('nonce')
+                if at_root and nonce:
+                    started = pending['generation']
                 if status is None and nonce and isinstance(response, str):
                     proof = re.search(r'\n__HARNESS_TEST_' + re.escape(nonce) + r'__:(\{[^\n]+\})\n?\Z', response)
                     if proof:
@@ -299,10 +315,6 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                     state['pending'].pop(tool_id, None)
                 if status is None or started is None:
                     merge(out, {'systemMessage': '전체 테스트가 실행 중이거나 시작·결과 증거를 확인하지 못했습니다. 성공으로 기록하지 않습니다.'})
-        # 저장 중 중단돼도 다음 호출에서 반쪽 JSON을 읽지 않게 같은 폴더에서 교체한다.
-        temp = state_path.with_suffix('.tmp')
-        if temp.is_symlink():
-            raise ValueError('임시 상태가 심볼릭 링크입니다')
-        temp.write_text(json.dumps(state))
-        os.replace(temp, state_path)
+        if tool != 'apply_patch':
+            save()
     return out

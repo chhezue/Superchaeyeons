@@ -26,9 +26,10 @@ import fnmatch, json, os, re, runpy, shlex, subprocess, sys, tempfile
 
 PROJ, ROOT = os.environ["PROJ"], os.environ["PLUGIN"]
 
+evidence = None
 def out(decision, reason):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
-                                             "permissionDecisionReason": reason}}, ensure_ascii=False))
+                                             "permissionDecisionReason": reason, "fullTest": evidence}}, ensure_ascii=False))
     sys.exit(0)
 
 # ---- 입력 ----
@@ -114,7 +115,7 @@ def check_index(check, snapshot):
             out("deny", f"커밋 막힘 — 커밋 전 검사 `{check}` 실패(exit {r.returncode}): {tail}")
         if snapshot(PROJ) != (tree, same) or (not same and snapshot(cwd, env) != (tree, True)):
             out("deny", "커밋 막힘 — 검사 중 대상 변경, 다시 확인하세요")
-        return tree if same else None
+        return tree if same else None, r.stdout, cmd
 
 def git_paths(*args):
     r = subprocess.run(["git", "-C", PROJ, *args], capture_output=True)
@@ -406,8 +407,22 @@ for seg in map(strip_env, segs):
                 note.append("스테이징 문서 검사 통과")
             if check and not (docs and plugin_cmd(check, PROJ) == shlex.quote(style) + " --staged"):
                 policy = runpy.run_path(os.path.join(ROOT, "scripts", "completion-policy.py"))
-                tree = check_index(check, policy["commit_snapshot"])
+                tree, stdout, cmd = check_index(check, policy["commit_snapshot"])
                 note.append("사전 검사 통과(COMMIT_CHECK)" + ("" if tree else " — 스테이징 사본"))
+                if check == value("TEST_CMD") and re.fullmatch(r"[\w./:@%+,=-]+(?: [\w./:@%+,=-]+)*", check):
+                    verify = check == "scripts/dev.sh verify"
+                    summary = policy["full_test_summary"](stdout, verify)
+                    if summary in ("empty", "normal"):
+                        note.append("전체 테스트 미실행 또는 건수 미확인")
+                    elif summary == "failed":
+                        out("deny", "커밋 막힘 — 전체 테스트 실패 요약")
+                    elif verify and (cmd == check or summary == "unverified"):
+                        note.append("통합 검사 증거 미확인")
+                    elif (tree and len(segs) == 1 and os.environ.get("SC_CHECK_ID")
+                          and os.path.realpath(os.getcwd()) == os.path.realpath(PROJ)):
+                        evidence = dict(id=os.environ["SC_CHECK_ID"], tree=tree, cwd=PROJ,
+                                        command=check, summary=summary)
+                        note.append("전체 테스트 " + summary)
             contract = [f for f in staged if value("CONTRACT_PATHS") and glob_match(f, value("CONTRACT_PATHS"))]
             if contract:
                 note.append("API 계약 " + ", ".join(f"`{f}`" for f in contract))

@@ -1,5 +1,6 @@
 """두 도구가 공유하는 문서 확장자와 완료 선언 판정."""
 import fnmatch
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -67,6 +68,16 @@ def commit_snapshot(root, env=None):
         return hashlib.sha256(entries).hexdigest(), not separate
     except (OSError, subprocess.CalledProcessError):
         return None, False
+
+
+def full_test_summary(text, verify=False):
+    """단독 실행과 승인 검사 모두 실패를 우선하고 통합 실행의 최종 요약을 확인한다."""
+    if isinstance(text, str) and FAILED.search(text):
+        return 'failed'
+    summary = test_summary(text)
+    if verify and summary not in ('normal', 'empty', 'failed') and text.strip() != 'dev verify: 통과 — ' + summary:
+        return 'unverified'
+    return summary
 
 
 def test_summary(text):
@@ -200,6 +211,7 @@ SED = re.compile(r"(?:^|(?<=[;&|(\s]))sed\s")
 ASSIGN = re.compile(r"(?:^|(?<=[;&|(\s]))(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(\"[^\"]*\"|\x27[^\x27]*\x27|[^\s;&|()]*)")
 VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 # 저장소 = HARNESS_PROJECT_DIR · git 최상위 · 현재 폴더 중 어디든 — 워크트리처럼 셋이 다를 때 하나라도 안이면 편집으로 본다
+@lru_cache(maxsize=1)
 def _roots():
     cands = [os.environ.get("HARNESS_PROJECT_DIR") or "", os.getcwd()]
     try:
@@ -208,7 +220,6 @@ def _roots():
     except Exception:
         pass
     return [os.path.realpath(c) for c in cands if c]
-ROOTS = _roots()
 # 실패 판정은 좁게 — 테스트 러너의 요약 줄만 본다. "0 failed"·"error" 같은 일반어는 통과 출력에도 흔해 오탐이 났다(2026-09-07 실세션).
 FAILED = re.compile(
     r"실패 있음|실패 [1-9]|오류 [1-9]|\bFAIL(ED|URE)?\b|BUILD FAILED|Tests? failed"
@@ -244,7 +255,7 @@ def is_code_target(t, assigns=None):
         return False
     if t.startswith("/") and "$" not in t:
         real = os.path.realpath(t)
-        return any(real == r or real.startswith(r.rstrip("/") + "/") for r in ROOTS)
+        return any(real == r or real.startswith(r.rstrip("/") + "/") for r in _roots())
     return True
 
 def assigns_before(cmd, mask, pos):

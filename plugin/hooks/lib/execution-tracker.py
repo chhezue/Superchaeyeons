@@ -79,6 +79,25 @@ def exit_status(response, tool):
     return None
 
 
+def approval_call(command, plugin):
+    # 설치본 검사기의 단일 리터럴 입력만 연결한다. 셸 조합이나 여러 행동은 제외한다.
+    checker = str(plugin / 'scripts/check-codex-approval.py')
+    first, _, body = command.strip().partition('\n')
+    match = re.fullmatch(r"python3 -I (.+?) <<'([A-Za-z_]+)'", first)
+    if not match or match[1] not in (shlex.quote(checker), '"' + checker + '"', "'" + checker + "'"):
+        return False
+    payload, _, end = body.rpartition('\n')
+    if end != match[2] or end in payload.splitlines():
+        return False
+    try:
+        action = json.loads(payload)
+        if isinstance(action, list) and len(action) == 1:
+            action = action[0]
+        return action['tool_name'] == 'Bash' and action['tool_input']['command'].startswith('git commit ')
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False
+
+
 def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, own_directory, append_record, component):
     conf = {}
     conf_path = root / '.harness/harness.conf'
@@ -103,6 +122,23 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         temp.write_text(json.dumps(state))
         os.replace(temp, state_path)
 
+    def invalidate():
+        for key in ('evidence', 'skipped_test', 'commit_tree'):
+            state.pop(key, None)
+        state['tested'] = False
+
+    def mark_edited():
+        invalidate()
+        state['edited'] = True
+        state['generation'] += 1
+
+    def start(tool_id, pending):
+        invalidate()
+        state['pending'] = {tool_id: pending}
+        return {'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow',
+                'updatedInput': dict(data['tool_input'], command=pending['wrapped'])}}
+
+    configured = conf.get('TEST_CMD', '').strip()
     out = {}
     with lock_path.open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -110,21 +146,26 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         state.setdefault('generation', 0)
         state.setdefault('pending', {})
         # 설정 변경 시 같은 명령 문자열의 과거 결과도 무효화한다.
-        verify = conf.get('TEST_CMD') == 'scripts/dev.sh verify'
-        if verify or conf.get('TEST_CMD', '').strip().endswith('dev.sh test'):
+        verify = configured == 'scripts/dev.sh verify'
+        stamp = None
+        if verify or configured.endswith('dev.sh test'):
             override = os.environ.get('DEV_CONF')
             path = root / (override or ('dev.conf' if (root / 'dev.conf').is_file() else 'scripts/dev.conf'))
             stamp = (hashlib.sha256(os.fsencode(path.resolve()) + b'\0' + path.read_bytes()).hexdigest()
                      if path.is_file() else None)
             if (verify and not stamp) or state.get('verify_config') != stamp or (
                     'verify_config' not in state and 'evidence' in state):
-                state.pop('evidence', None)
-                state.pop('skipped_test', None)
-                state['tested'] = False
+                invalidate()
                 state['pending'].clear()
             state['verify_config'] = stamp
+        policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'), init_globals={
+            'test_words': configured.split(), 'test_cmd': configured,
+            'plugin_root': plugin, 'settings': conf, 'project_root': root})
+        if mode == 'stop' and 'commit_tree' in state and policy['commit_snapshot'](root) != (state['commit_tree'], True):
+            invalidate()
+            save()
         if mode == 'stop':
-            return component('completion-check')['check'](data, plugin, conf, state)
+            return component('completion-check')['check'](data, policy, configured, state)
         tool = data.get('tool_name')
         command = data.get('tool_input', {}).get('command')
         if not isinstance(command, str):
@@ -132,24 +173,22 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
         workdir = data['tool_input'].get('workdir') or '.'
         at_root = cwd.resolve() == root and (cwd / workdir).resolve() == root
         status = exit_status(data.get('tool_response'), tool)
-        configured = conf.get('TEST_CMD', '').strip()
-        policy = runpy.run_path(str(plugin / 'scripts/completion-policy.py'), init_globals={
-            'test_words': configured.split(), 'test_cmd': configured, 'plugin_root': plugin,
-            'settings': conf, 'project_root': root})
         if mode == 'pre':
             if tool == 'Bash':
                 stripped = policy['strip_heredocs'](command)
                 mask = policy['data_mask'](stripped)
-                if policy['last_test_run'](stripped, mask) >= 0:
-                    tool_id = data.get('tool_use_id')
+                tool_id = data.get('tool_use_id')
+                approval = (at_root and configured and configured == conf.get('COMMIT_CHECK')
+                            and tool_id and approval_call(command, plugin))
+                if approval or policy['last_test_run'](stripped, mask) >= 0:
                     if not isinstance(tool_id, str) or not tool_id:
                         raise ValueError('전체 테스트 시작 ID를 읽지 못했습니다')
                     pending = {'generation': state['generation'], 'command': command}
-                    state['pending'][tool_id] = pending
-                    if at_root and configured and (command.strip() == configured or policy['is_installed_test'](command)):
-                        state.pop('evidence', None)
-                        state.pop('skipped_test', None)
-                        state['tested'] = False
+                    if approval:
+                        token = secrets.token_hex(16)
+                        pending.update(approval=token, wrapped='SC_CHECK_ID=' + token + ' ' + command)
+                        out = start(tool_id, pending)
+                    elif at_root and configured and (command.strip() == configured or policy['is_installed_test'](command)):
                         # native Bash는 stdout만 전달한다. 단독 전체 테스트의 실제 종료 코드를
                         # 별도 셸에서 받은 뒤 호출별 표식으로 돌려받는다. 출력의 OK를 추측하지 않는다.
                         nonce = secrets.token_hex(16)
@@ -164,8 +203,9 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                             + '; harness_test_status=$?; python3 -I -c ' + shlex.quote(reporter)
                             + ' "$harness_test_status"; exit "$harness_test_status"')
                         pending.update(nonce=nonce, wrapped=wrapped)
-                        out = {'hookSpecificOutput': {'hookEventName': 'PreToolUse',
-                            'permissionDecision': 'allow', 'updatedInput': dict(data['tool_input'], command=wrapped)}}
+                        out = start(tool_id, pending)
+                    else:
+                        state['pending'][tool_id] = pending
             save()
             return out
         if tool == 'apply_patch':
@@ -182,10 +222,7 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                     continue
                 targets[path] = remains
             if status != 1 and code_edited:
-                state['edited'], state['tested'] = True, False
-                state.pop('evidence', None)
-                state.pop('skipped_test', None)
-                state['generation'] += 1
+                mark_edited()
                 save()  # 후처리가 실패해도 편집 이전 성공 기록을 남기지 않는다.
             if status == 0:
                 formatted = False
@@ -246,11 +283,30 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             started = None
             if isinstance(pending, dict) and command in (pending.get('command'), pending.get('wrapped')):
                 command = pending['command']
+                if 'approval' in pending:
+                    state['pending'].pop(tool_id)
+                    try:
+                        result = json.loads(text)
+                        proof = result['fullTest']
+                        if (at_root and (status == 3 or isinstance(response, str))
+                                and result['decision'] == 'confirm' and proof['id'] == pending['approval']
+                                and proof['cwd'] == str(root) and proof['command'] == configured
+                                and conf.get('COMMIT_CHECK') == configured and pending['generation'] == state['generation']
+                                and re.fullmatch(r'실행 [1-9]\d*개 · 건너뜀 \d+개', proof['summary'])
+                                and proof['tree'] and policy['commit_snapshot'](root) == (proof['tree'], True)):
+                            state['evidence'] = [state['generation'], configured, 'passed']
+                            state['commit_tree'] = proof['tree']
+                            state['tested'] = True
+                            out = {'hookSpecificOutput': {'additionalContext': '전체 검사 증거 확인. 커밋은 명시적 승인 필요.'}}
+                    except (ValueError, KeyError, TypeError):
+                        pass
+                    save()
+                    return out
                 nonce = pending.get('nonce')
                 if at_root and nonce:
                     started = pending['generation']
-                if status is None and nonce and isinstance(response, str):
-                    proof = re.search(r'\n__HARNESS_TEST_' + re.escape(nonce) + r'__:(\{[^\n]+\})\n?\Z', response)
+                if nonce and isinstance(text, str):
+                    proof = re.search(r'\n__HARNESS_TEST_' + re.escape(nonce) + r'__:(\{[^\n]+\})\n?\Z', text)
                     if proof:
                         try:
                             receipt = json.loads(proof[1])
@@ -258,32 +314,33 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                                     and isinstance(receipt.get('cwd'), str)
                                     and Path(receipt['cwd']).is_absolute()
                                     and Path(receipt['cwd']).resolve() == root):
-                                status = receipt['exit_code']
-                                text = response[:proof.start()]
+                                if isinstance(response, str):
+                                    status = receipt['exit_code']
+                                elif status != receipt['exit_code']:
+                                    started = None
+                                text = text[:proof.start()]
+                            else:
+                                started = None
                         except (ValueError, OSError):
-                            pass
+                            started = None
             stripped = policy['strip_heredocs'](command)
             mask = policy['data_mask'](stripped)
             edit_at = policy['last_code_edit'](stripped, mask)
             test_at = policy['last_test_run'](stripped, mask)
             before_generation = state['generation']
             if edit_at >= 0:
-                state['edited'], state['tested'] = True, False
-                state.pop('evidence', None)
-                state.pop('skipped_test', None)
-                state['generation'] += 1
+                mark_edited()
             if test_at >= 0 and test_at > edit_at:
-                summary = policy['test_summary'](text)
-                failed = summary == 'failed' or (isinstance(text, str) and policy['FAILED'].search(text))
+                state.pop('commit_tree', None)
+                summary = policy['full_test_summary'](text, verify)
+                failed = summary == 'failed'
                 # dev.sh는 실행할 명령이 없어도 정상 종료한다. 이전 실행기 출력도 구분한다.
                 skipped = isinstance(text, str) and re.search(r'^dev test: 없음', text, re.M)
                 empty = summary == 'empty' or (status == 2 and isinstance(text, str)
                                                and text.startswith('dev test: 미실행'))
                 if verify:
                     skipped = isinstance(text, str) and text.startswith('dev verify: 미실행 —')
-                    if not stamp or not isinstance(text, str) or not re.fullmatch(
-                            r'dev verify: 통과 — 실행 [1-9]\d*개 · 건너뜀 \d+개', text.strip()):
-                        failed = failed or not skipped
+                    failed = failed or (not skipped and (not stamp or summary in ('normal', 'empty', 'unverified')))
                 if empty or skipped or (status == 2 and configured == 'scripts/dev.sh test'):
                     outcome = 'skipped'
                 elif status is None or started != before_generation:

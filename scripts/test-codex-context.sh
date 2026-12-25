@@ -791,6 +791,84 @@ def native_string_success(f):
 case('native Bash stdout만 도착해도 호출별 감싼 명령의 성공이면 완료를 허용한다', native_string_success)
 
 
+def commit_evidence(f):
+    def git(*args):
+        subprocess.run(['git', *args], cwd=f.root, check=True, capture_output=True)
+
+    f.set_conf('COMMIT_CHECK', TEST_CMD)
+    f.set_conf('ASK_COMMIT', '1')
+    (f.root / '.gitignore').write_text('.codex/\n.dev/\n')
+    (f.root / 'dev.conf').write_text('VERIFY_CMD=@test\nTEST_REPORT=last-line\nLOG_DIR=.dev\nTEST_CMD=sh check\n')
+    (f.root / 'check').write_text('echo hit >> "$TRACE"\ngrep -q after app.py || exit 1\necho "1 passed in 0.1s"\n')
+    trace = f.base / 'count'
+    f.env['TRACE'] = str(trace)
+    git('init', '-q')
+    git('add', '.')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        '-c', 'commit.gpgsign=false', 'commit', '-qm', 'seed')
+    f.edit()
+    checker = REPO / 'plugin/scripts/check-codex-approval.py'
+    action = json.dumps(dict(tool_name='Bash', tool_input={'command': 'git commit -m "Test: sample"'}))
+    cmd = f"python3 -I {shlex.quote(str(checker))} <<'EOF'\n{action}\nEOF"
+
+    def approve(key, expected, replay=None):
+        data = dict(tool_name='Bash', tool_input={'command': cmd}, tool_use_id=key)
+        pre = f.call('pre', dict(data, hook_event_name='PreToolUse'))
+        actual = pre['hookSpecificOutput']['updatedInput']['command']
+        result = subprocess.run(['/bin/bash', '-c', actual], cwd=f.root, env=f.env, text=True, capture_output=True)
+        require(result.returncode == expected, result.stdout + result.stderr)
+        native_bash_post(f, key, actual, replay or result.stdout)
+        return result.stdout
+
+    app = f.root / 'app.py'
+    app.write_text('after=3\n')
+    git('add', 'app.py')
+    receipt = approve('valid', 3)
+    require(json.loads(receipt)['decision'] == 'confirm', '사용자 확인 생략')
+    require(not is_blocked(f.stop()) and trace.read_text() == 'hit\n', '전체 검사 중복 또는 근거 누락')
+    approve('replay', 3, receipt)
+    require(is_blocked(f.stop()), '다른 호출 결과 재사용')
+    app.write_text('broken\n')
+    approve('unstaged-failure', 3)
+    require(is_blocked(f.stop()), '스테이징 전용 검사를 현재 작업의 전체 성공으로 인정')
+    git('add', 'app.py')
+    app.write_text('after=4\n')
+    approve('staged-failure', 2)
+    require(app.read_text() == 'after=4\n' and is_blocked(f.stop()), '작업본 손상 또는 실패 누락')
+
+
+    # 종료 코드가 0이어도 다른 모듈의 실패를 마지막 통과 건수로 덮지 않는다.
+    f.set_conf('TEST_CMD', 'sh check')
+    f.set_conf('COMMIT_CHECK', 'sh check')
+    (f.root / 'check').write_text('echo OK\n')
+    git('add', '.')
+    require('fullTest' not in json.loads(approve('uncounted', 3)) and is_blocked(f.stop()), '건수 없는 승인 검사 인정')
+    (f.root / 'check').write_text('echo "BUILD FAILED"\necho "1 passed in 0.1s"\n')
+    git('add', '.')
+    f.test({'exit_code': 0, 'output': 'BUILD FAILED\n1 passed in 0.1s'}, command='sh check')
+    require(is_blocked(f.stop()), '실패를 포함한 단독 검사 인정')
+    approve('mixed-failure', 2)
+    require(is_blocked(f.stop()), '실패를 포함한 승인 검사 인정')
+
+
+case('같은 전체 명령의 승인 검사만 연결하고 스테이징과 작업 폴더를 구분한다', commit_evidence)
+
+
+def structured_receipt(f):
+    install_native_test_command(f)
+    f.edit()
+    for code in (0, 1):
+        key = 'wrapped-' + str(code)
+        command = native_pre_command(f, key)
+        stdout = execute_native_wrapper(f, command, 0)
+        summary = 'dev test: 통과 — 실행 1개 · 건너뜀 0개'
+        native_bash_post(f, key, command, {'exit_code': code, 'output': summary + stdout[stdout.index('\n__HARNESS_TEST_'):]})
+        require(is_blocked(f.stop()) == bool(code), '표식과 구조화된 종료 코드 대조 실패')
+
+
+case('구조화된 실행 결과에 호출 표식이 남아 있어도 실제 건수를 확인한다', structured_receipt)
+
+
 def native_string_failure(f):
     install_native_test_command(f, 1)
     f.edit()

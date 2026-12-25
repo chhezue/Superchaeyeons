@@ -7,8 +7,11 @@ import subprocess
 import sys
 
 
-def report(decision, reason):
-    print(json.dumps({'decision': decision, 'reason': reason}, ensure_ascii=False))
+def report(decision, reason, evidence=None):
+    result = {'decision': decision, 'reason': reason}
+    if evidence and decision == 'confirm':
+        result['fullTest'] = evidence
+    print(json.dumps(result, ensure_ascii=False))
     return {'allow': 0, 'confirm': 3, 'deny': 2}[decision]
 
 
@@ -46,12 +49,12 @@ def judge(data, plugin, project, env):
     if result.returncode:
         raise ValueError('공통 승인 판정 실행 실패')
     if not result.stdout.strip():
-        return 'allow', ''
+        return 'allow', '', None
     value = json.loads(result.stdout)['hookSpecificOutput']
     decision = value['permissionDecision']
     if decision not in ('allow', 'ask', 'deny'):
         raise ValueError('알 수 없는 공통 승인 판정')
-    return {'allow': 'allow', 'ask': 'confirm', 'deny': 'deny'}[decision], value.get('permissionDecisionReason', '')
+    return {'allow': 'allow', 'ask': 'confirm', 'deny': 'deny'}[decision], value.get('permissionDecisionReason', ''), value.get('fullTest')
 
 
 def check(data):
@@ -71,12 +74,12 @@ def check(data):
         return report(*judge(data, plugin, project, env))
     reasons = []
     for index, action in enumerate(actions, 1):
-        decision, reason = judge(action, plugin, project, env)
+        decision, reason, evidence = judge(action, plugin, project, env)
         if decision == 'deny':
             return report('deny', f'{index}번 {reason}')
         if decision == 'confirm':
             reasons.append(f'{index}번 {reason}')
-    return report('confirm', '\n'.join(reasons)) if reasons else report('allow', '')
+    return report('confirm', '\n'.join(reasons), evidence if len(actions) == 1 else None) if reasons else report('allow', '')
 
 
 if __name__ == '__main__':

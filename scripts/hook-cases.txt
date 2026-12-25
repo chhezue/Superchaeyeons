@@ -669,7 +669,7 @@ block-out-of-scope-writes.sh	sub;self=0	2;err~설정	{"tool_input":{"file_path":
 block-out-of-scope-writes.sh	sub	2;err~\.harness/	{"tool_input":{"file_path":"other/missing.md"}}
 check-approval-required.sh	-;conf:file=$REPO/scripts/hook-fixtures/ask/base.conf	0;out~"permissionDecision".*"ask";out!~승인 창	{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}
 # 테스트 미실행과 성공의 상태 전이는 test-codex-context.sh에서 실제 실행기를 연결해 검사한다.
-load-policies.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~권한;out~미실행;out!~G2 승인	{"session_id":"flow","hook_event_name":"SessionStart","source":"startup"}
+load-policies.sh	-;env:PLUGIN_ROOT=$REPO/plugin	0;out~policies/approval[.]md;out~명시적 승인;out~verify;out~미실행;out!~G2 승인	{"session_id":"flow","hook_event_name":"SessionStart","source":"startup"}
 
 # 종료 코드가 0이어도 건수를 알 수 없는 결과는 재사용하지 않는다.
 codex-events.py post	-;cp:$REPO/scripts/hook-fixtures/conf/full.conf=$TMP/report/.harness/harness.conf	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "uncounted", "tool_name": "apply_patch", "hook_event_name": "PostToolUse", "tool_input": {"command": "*** Begin Patch\n*** Update File: labels.py\n@@\n-old\n+new\n*** End Patch"}, "tool_response": {"exit_code": 0}}

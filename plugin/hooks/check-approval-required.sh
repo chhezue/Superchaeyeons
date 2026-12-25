@@ -22,7 +22,7 @@ proj="${HARNESS_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || prin
 root="${PLUGIN_ROOT:-${0%/*}/..}"
 
 IFS= read -r -d '' JUDGE <<'PY'
-import fnmatch, json, os, re, shlex, subprocess, sys
+import fnmatch, json, os, re, runpy, shlex, subprocess, sys, tempfile
 
 PROJ, ROOT = os.environ["PROJ"], os.environ["PLUGIN"]
 
@@ -82,6 +82,40 @@ def glob_match(path, globs):
 def git(*args):
     return subprocess.run(["git", "-C", PROJ, *args], capture_output=True, text=True)
 
+def check_index(check, snapshot):
+    # 작업 폴더와 인덱스가 다를 때만 별도 복사본에서 검사한다. 원본 파일은 건드리지 않는다.
+    tree, same = snapshot(PROJ)
+    if not tree:
+        out("deny", "커밋 막힘 — 인덱스 판정 실패")
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ)
+        env.pop("SC_CHECK_ID", None)
+        cwd = PROJ
+        if not same:
+            cwd = os.path.join(tmp, "index")
+            for key in git("rev-parse", "--local-env-vars").stdout.splitlines():
+                env.pop(key, None)
+            env.update(HARNESS_PROJECT_DIR=cwd, PROJ=cwd, PWD=cwd)
+            obj = git("write-tree")
+            try:
+                obj.check_returncode()
+                subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", PROJ, cwd],
+                               env=env, capture_output=True, check=True)
+                subprocess.run(["git", "read-tree", "--reset", "-u", obj.stdout.strip()],
+                               env=env, cwd=cwd, capture_output=True, check=True)
+            except subprocess.CalledProcessError:
+                out("deny", "커밋 막힘 — 스테이징 사본 준비 실패")
+            if snapshot(cwd, env) != (tree, True):
+                out("deny", "커밋 막힘 — 스테이징 사본 준비 실패")
+        cmd = plugin_cmd(check, cwd)
+        r = subprocess.run(["sh", "-c", cmd], cwd=cwd, env=env, capture_output=True, text=True)
+        if r.returncode:
+            tail = " ".join((r.stdout + r.stderr).strip().splitlines()[-3:])[:300]
+            out("deny", f"커밋 막힘 — 커밋 전 검사 `{check}` 실패(exit {r.returncode}): {tail}")
+        if snapshot(PROJ) != (tree, same) or (not same and snapshot(cwd, env) != (tree, True)):
+            out("deny", "커밋 막힘 — 검사 중 대상 변경, 다시 확인하세요")
+        return tree if same else None
+
 def git_paths(*args):
     r = subprocess.run(["git", "-C", PROJ, *args], capture_output=True)
     return [os.fsdecode(path) for path in r.stdout.split(b"\0") if path]
@@ -90,11 +124,11 @@ def tracked(path):
     r = git("ls-files", "--", path)
     return r.returncode == 0 and r.stdout.strip() != ""
 
-def plugin_cmd(cmd):
+def plugin_cmd(cmd, cwd):
     first = cmd.split()[0] if cmd.split() else ""
-    if first and not os.path.isabs(first) and not os.path.exists(os.path.join(PROJ, first)) \
+    if first and not os.path.isabs(first) and not os.path.exists(os.path.join(cwd, first)) \
             and os.path.exists(os.path.join(ROOT, first)):
-        return os.path.join(ROOT, cmd)
+        return shlex.quote(os.path.join(ROOT, first)) + cmd[len(first):]
     return cmd
 
 # 상태를 승인 증거로 사용하지 않는다. 바뀐 필드 중 사람이 확인할 대상을 찾는다.
@@ -346,26 +380,34 @@ for seg in map(strip_env, segs):
                     out("ask", f"판정 불가 — COMMIT_RE를 정규식으로 해석하지 못했다 ({pattern})")
                 if not ok:
                     out("deny", f"커밋 막힘 — 메시지 첫 줄이 COMMIT_RE({pattern})와 맞지 않는다: `{first}`. 형식을 고쳐 다시 커밋한다")
-            # 바뀐 마크다운의 문서 스타일 — 오류만 막는다
+            # 커밋 도중 대상을 바꾸는 옵션은 현재 인덱스 검사로 보증할 수 없다.
+            options = iter(args)
+            for a in options:
+                if a in ("-m", "--message", "-F", "--file", "--author", "--date", "-C", "-c",
+                         "--reuse-message", "--reedit-message", "--trailer", "-t", "--template", "<<", "<<-"):
+                    next(options, None)
+                elif re.fullmatch(r"<<-?[A-Za-z_]\w*", a):
+                    continue
+                elif (not a.startswith("-") or a in ("--", "--all", "--include", "--only", "--patch", "--interactive")
+                      or a.startswith("--pathspec-from-file") or re.match(r"^-[aqvsnopi]*[aopi]", a)):
+                    out("deny", "커밋 막힘 — 대상 파일을 먼저 스테이징하고 일반 커밋으로 다시 검사하세요")
+            # 스테이징된 마크다운 원문만 검사한다.
             style = os.path.join(ROOT, "scripts", "check-doc-style.sh")
             staged = git_paths("diff", "--cached", "--name-only", "-z")
-            changed = set(staged) | set(git_paths("diff", "--name-only", "-z")) \
-                      | set(git_paths("ls-files", "-z", "--others", "--exclude-standard"))
-            md = sorted(f for f in changed if f.endswith(".md") and os.path.isfile(os.path.join(PROJ, f)))
-            if md and os.path.isfile(style):
-                r = subprocess.run([style, *md], cwd=PROJ, capture_output=True, text=True)
-                if r.returncode == 1:
+            docs = any(f.lower().endswith(".md") for f in staged)
+            if docs:
+                r = subprocess.run([style, "--staged"], cwd=PROJ, capture_output=True, text=True)
+                if r.returncode:
                     errs = [l.strip() for l in r.stdout.splitlines() if l.strip().startswith("E ")][:3]
                     out("deny", "커밋 막힘 — 문서 스타일 오류: " + " / ".join(errs or ["check-doc-style.sh 실패"]))
             check = value("COMMIT_CHECK")
-            if check:
-                r = subprocess.run(["sh", "-c", plugin_cmd(check)], cwd=PROJ, capture_output=True, text=True)
-                if r.returncode != 0:
-                    tail = " ".join((r.stdout + r.stderr).strip().splitlines()[-3:])[:300]
-                    out("deny", f"커밋 막힘 — 커밋 전 검사 `{check}` 실패(exit {r.returncode}): {tail}")
             note = [f"파일 {len(staged)}개", f"`{first}`" if known else "메시지 확인 못 함"]
-            if check:
-                note.append("사전 검사 통과(COMMIT_CHECK)")
+            if docs:
+                note.append("스테이징 문서 검사 통과")
+            if check and not (docs and plugin_cmd(check, PROJ) == shlex.quote(style) + " --staged"):
+                policy = runpy.run_path(os.path.join(ROOT, "scripts", "completion-policy.py"))
+                tree = check_index(check, policy["commit_snapshot"])
+                note.append("사전 검사 통과(COMMIT_CHECK)" + ("" if tree else " — 스테이징 사본"))
             contract = [f for f in staged if value("CONTRACT_PATHS") and glob_match(f, value("CONTRACT_PATHS"))]
             if contract:
                 note.append("API 계약 " + ", ".join(f"`{f}`" for f in contract))

@@ -52,6 +52,23 @@ def claims_completion(message, skipped):
     return bool(CLAIM.search(message))
 
 
+def commit_snapshot(root, env=None):
+    """인덱스를 쓰지 않고 파일·모드·경로와 별도 작업 변경을 대조한다."""
+    import hashlib
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=root, env=env, stderr=subprocess.DEVNULL)
+    try:
+        entries = git('ls-files', '--stage', '-z')
+        if any(row.split(b'\t', 1)[0].split()[-1] != b'0' for row in entries.split(b'\0') if row):
+            return None, False
+        separate = (git('diff', '--no-ext-diff', '--ignore-submodules=none', '--name-only', '-z')
+                    or git('ls-files', '--others', '--exclude-standard', '-z'))
+        return hashlib.sha256(entries).hexdigest(), not separate
+    except (OSError, subprocess.CalledProcessError):
+        return None, False
+
+
 def test_summary(text):
     """실행기가 출력한 모듈별 요약만 합산한다. 개수가 없으면 추정하지 않는다."""
     if not isinstance(text, str):

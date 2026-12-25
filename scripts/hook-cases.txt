@@ -764,3 +764,12 @@ codex-events.py post	-	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "r
 codex-events.py stop	-	0;out!~block	{"cwd":"$TMP/report","session_id":"retest","hook_event_name":"Stop","last_assistant_message":"구현 완료","stop_hook_active":false}
 codex-events.py pre	-	0;out!~"decision"	{"cwd": "$TMP/report", "session_id": "retest", "tool_name": "Bash", "tool_use_id": "next", "tool_input": {"command": "make verify-all"}, "hook_event_name": "PreToolUse"}
 codex-events.py stop	-	0;out~block	{"cwd":"$TMP/report","session_id":"retest","hook_event_name":"Stop","last_assistant_message":"구현 완료","stop_hook_active":false}
+
+# 커밋 대상 문서는 인덱스 원문으로 검사한다. 부분 스테이징·전체 명령 증거는 test-codex-context.sh에서 실제 Git으로 확인한다.
+hook-fixtures/doc-style-paths.sh $TMP/index-bad staged-bad	-	0
+check-approval-required.sh	-;env:HARNESS_PROJECT_DIR=$TMP/index-bad	0;out~"deny";out~문서 스타일 오류	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Docs: 안내\""}}
+hook-fixtures/doc-style-paths.sh $TMP/index-good staged-good	-	0
+check-approval-required.sh	-;env:HARNESS_PROJECT_DIR=$TMP/index-good	0;out~"ask";out!~"deny"	{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Docs: 안내\""}}
+
+# 인덱스 밖 경로를 선택하는 커밋에는 기존 검사 증거를 적용할 수 없다. 혼합 실패 출력은 test-codex-context.sh에서 검사한다.
+check-approval-required.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askok	0;out~"deny";out~스테이징	{"tool_name":"Bash","tool_input":{"command":"git commit -am \"Feat: test\""}}

@@ -41,7 +41,7 @@ patterns_file, *args = sys.argv[1:]
 if args[0] in ('--all', '--staged'):
     git_args = (['ls-files', '-co', '--exclude-standard'] if args[0] == '--all'
                 else ['diff', '--cached', '--name-only', '--diff-filter=ACMRT'])
-    listing = subprocess.run(['git', *git_args, '-z', '--', '*.md'], stdout=subprocess.PIPE)
+    listing = subprocess.run(['git', *git_args, '-z', '--', ':(icase)*.md'], stdout=subprocess.PIPE)
     if listing.returncode:
         sys.exit(2)
     paths = sorted({os.fsdecode(item) for item in listing.stdout.split(b'\0') if item})
@@ -52,7 +52,8 @@ else:
             print(f"FAIL: 파일이 없습니다 — {path}", file=sys.stderr)
             sys.exit(2)
 
-files = [path for path in paths if os.path.isfile(path)
+staged = args[0] == '--staged'
+files = [path for path in paths if (staged or os.path.isfile(path))
          and not path.startswith(('examples/', 'scripts/hook-fixtures/'))]
 if not files:
     print("검사할 마크다운 파일이 없습니다.")
@@ -105,7 +106,11 @@ def report(sev, path, lineno, cls, found, msg):
 
 for path in files:
     try:
-        lines = open(path, encoding="utf-8").read().split("\n")
+        if staged:
+            blob = subprocess.check_output(['git', 'show', ':' + path])
+            lines = blob.decode('utf-8').splitlines()
+        else:
+            lines = open(path, encoding="utf-8").read().split("\n")
     except Exception as e:  # noqa
         print(f"  E  READ     {path}  {e}")
         errors += 1

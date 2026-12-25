@@ -55,9 +55,18 @@ if [ "${1:-}" = --read ]; then
 	exit 0
 fi
 
-path="$(field file_path)"; [ -n "$path" ] || path="$(field notebook_path)"
-[ -n "$path" ] || exit 0
-case "$path" in "$proj"/*) rel="${path#"$proj"/}" ;; *) exit 0 ;; esac
+# Codex 패치는 JSON을 다시 파싱하지 않고 경로별로 인자를 받는다.
+if [ "${1:-}" = --paths ]; then
+	shift
+else
+	path="$(field file_path)"; [ -n "$path" ] || path="$(field notebook_path)"
+	set -- "$path"
+fi
+rels=()
+for path in "$@"; do
+	[[ $path == "$proj"/* ]] && rels+=("${path#"$proj"/}")
+done
+[ "${#rels[@]}" -gt 0 ] || exit 0
 
 shopt -s nullglob
 rules=("$root"/guidelines/*.md)
@@ -75,28 +84,36 @@ for f in "${rules[@]}"; do
 	fm="${rest%%"$nl---$nl"*}"
 	[[ $fm == *"paths:"* ]] || continue
 	text="${rest#*"$nl---$nl"}"
-	hit=0
-	if [ "$name" = documentation ]; then
-		case "$rel" in
-		*.[mM][dD])
-			conf="$proj/.harness/harness.conf"
-			[ -e "$conf" ] || conf="$proj/.claude/harness.conf"
-			if [ -f "$conf" ]; then
-				while IFS='=' read -r key dir || [ -n "$key" ]; do
-					case "$key" in DOC_ROOT|SPEC_DIR|DECISIONS_DIR|AUDIT_DIR)
-						dir="${dir#./}"
-						[[ -n "$dir" && ( "$dir" = . || "$rel" = "${dir%/}/"* ) ]] && hit=1 ;;
-					esac
-				done <"$conf"
-			fi
-			case "$rel" in [Rr][Ee][Aa][Dd][Mm][Ee].[mM][dD]) [[ $(field tool_name) != Read ]] && hit=1 ;; esac
-			;;
-		esac
-	fi
+	patterns=()
 	while IFS= read -r line; do
-		[[ $line =~ ^[[:space:]]*-[[:space:]]*\"(.*)\"[[:space:]]*$ ]] || continue
-		matches "$rel" "${BASH_REMATCH[1]}" && { hit=1; break; }
+		[[ $line =~ ^[[:space:]]*-[[:space:]]*\"(.*)\"[[:space:]]*$ ]] && patterns+=("${BASH_REMATCH[1]}")
 	done <<<"$fm"
+	dirs=()
+	if [ "$name" = documentation ]; then
+		conf="$proj/.harness/harness.conf"
+		[ -e "$conf" ] || conf="$proj/.claude/harness.conf"
+		if [ -f "$conf" ]; then
+			while IFS='=' read -r key dir || [ -n "$key" ]; do
+				case "$key" in DOC_ROOT|SPEC_DIR|DECISIONS_DIR|AUDIT_DIR)
+					dir="${dir#./}"
+					[ -n "$dir" ] && dirs+=("${dir%/}") ;;
+				esac
+			done <"$conf"
+		fi
+	fi
+	hit=0
+	for rel in "${rels[@]}"; do
+		if [[ $name = documentation && $rel == *.[mM][dD] ]]; then
+			for dir in "${dirs[@]}"; do
+				[[ $dir = . || $rel = "$dir/"* ]] && { hit=1; break; }
+			done
+			case "$rel" in [Rr][Ee][Aa][Dd][Mm][Ee].[mM][dD]) [[ $(field tool_name) != Read ]] && hit=1 ;; esac
+		fi
+		for pattern in "${patterns[@]}"; do
+			matches "$rel" "$pattern" && { hit=1; break; }
+		done
+		[ "$hit" = 1 ] && break
+	done
 	[ "$hit" = 1 ] || continue
 	out="$out[하네스 경로 규칙 ${name} — ${rel}에 적용. 규칙의 scripts/…는 플러그인 폴더 ${root}/scripts 기준이다]$nl$text$nl"
 	[ -n "$session" ] && : >"$mark.$name" 2>/dev/null

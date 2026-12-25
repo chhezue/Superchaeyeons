@@ -773,3 +773,7 @@ check-approval-required.sh	-;env:HARNESS_PROJECT_DIR=$TMP/index-good	0;out~"ask"
 
 # 인덱스 밖 경로를 선택하는 커밋에는 기존 검사 증거를 적용할 수 없다. 혼합 실패 출력은 test-codex-context.sh에서 검사한다.
 check-approval-required.sh	-;env:HARNESS_PROJECT_DIR=$TMP/askok	0;out~"deny";out~스테이징	{"tool_name":"Bash","tool_input":{"command":"git commit -am \"Feat: test\""}}
+
+# 한 패치에서 규칙과 포맷 대상은 묶어서 찾는다. 파일별 실행과 실제 주입 횟수는 test-codex-context.sh에서 대조한다.
+load-file-guidelines.sh --paths $REPO/note.txt $REPO/src/FooTest.java	-;env:HARNESS_PROJECT_DIR=$REPO;env:PLUGIN_ROOT=$REPO/plugin	0;out~code-comments;out~testing	{"session_id":"batch","tool_name":"apply_patch","hook_event_name":"PostToolUse"}
+format-edited-files.sh --matches-files a.txt b.py c.txt d.py	-;FORMAT_PATHS=*.py	0;out~1,3	{}

@@ -225,34 +225,35 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
                 mark_edited()
                 save()  # 후처리가 실패해도 편집 이전 성공 기록을 남기지 않는다.
             if status == 0:
-                formatted = False
-                for path, remains in targets.items():
-                    event = dict(normalized, tool_input={'file_path': str(path)})
-                    merge(out, common('load-file-guidelines.sh', event))
-                    if remains and path.is_file():
-                        runner = conf.get('FORMAT_FILE_EXEC')
-                        if not formatted and conf.get('FORMAT_PATHS') and common(
-                                'format-edited-files.sh', event, '--matches-file', str(path)).get('matches'):
-                            if runner:
-                                merge(out, format_file(root, path, runner))
-                            else:
-                                formatted = True
-                                merge(out, common('format-edited-files.sh', event))
-                        feedback = root / '.codex/corrections/feedback'
-                        if path.suffix == '.md' and path.is_relative_to(feedback):
-                            text = path.read_text()
-                            front, sep, body = text[4:].partition('\n---\n') if text.startswith('---\n') else ('', '', '')
-                            kind = next((line.split(':', 1)[1].strip() for line in front.splitlines()
-                                         if line.strip().startswith('type:')), '')
-                            if sep and kind == 'feedback':
-                                corrections = own_directory(root / '.codex/corrections', scan=True)
-                                if not corrections.resolve().is_relative_to(root):
-                                    raise ValueError('회고 상태가 프로젝트 밖입니다')
-                                env['HARNESS_RUNTIME'] = 'codex'
-                                merge(out, common('queue-retro-candidates.sh', event))
-                                description = next((line.split(':', 1)[1].strip() for line in front.splitlines()
-                                                    if line.startswith('description:')), '')
-                                append_record('harness_feedback', description + '\n' + body)
+                # 경로는 argv로 전달하고, 긴 패치 본문은 도우미마다 복사하지 않는다.
+                event = {key: normalized[key] for key in ('session_id', 'agent_id', 'tool_name') if key in normalized}
+                files = [path for path, remains in targets.items() if remains and path.is_file()]
+                if targets:
+                    merge(out, common('load-file-guidelines.sh', event, '--paths', *targets))
+                if files and conf.get('FORMAT_PATHS'):
+                    runner = conf.get('FORMAT_FILE_EXEC')
+                    if runner:
+                        selected = common('format-edited-files.sh', event, '--matches-files', *files)
+                        for index in selected.get('indices', []):
+                            merge(out, format_file(root, files[index], runner))
+                    else:
+                        merge(out, common('format-edited-files.sh', event, '--format-files', *files))
+                feedback = root / '.codex/corrections/feedback'
+                for path in files:
+                    if path.suffix == '.md' and path.is_relative_to(feedback):
+                        text = path.read_text()
+                        front, sep, body = text[4:].partition('\n---\n') if text.startswith('---\n') else ('', '', '')
+                        kind = next((line.split(':', 1)[1].strip() for line in front.splitlines()
+                                     if line.strip().startswith('type:')), '')
+                        if sep and kind == 'feedback':
+                            corrections = own_directory(root / '.codex/corrections', scan=True)
+                            if not corrections.resolve().is_relative_to(root):
+                                raise ValueError('회고 상태가 프로젝트 밖입니다')
+                            env['HARNESS_RUNTIME'] = 'codex'
+                            merge(out, common('queue-retro-candidates.sh', dict(normalized, tool_input={'file_path': str(path)})))
+                            description = next((line.split(':', 1)[1].strip() for line in front.splitlines()
+                                                if line.startswith('description:')), '')
+                            append_record('harness_feedback', description + '\n' + body)
             elif status is None:
                 merge(out, {'systemMessage': 'Codex 편집 결과 형식을 확인하지 못했습니다. 후처리와 검증은 직접 확인하세요.'})
         elif tool == 'Bash':

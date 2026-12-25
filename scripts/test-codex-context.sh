@@ -558,6 +558,29 @@ def grouped_read(f):
 case('여러 파일 조회는 실제 출력에 있는 지침 전문만 재사용한다', grouped_read)
 
 
+def batch_paths(f):
+    plugin = f.base / 'copy'
+    shutil.copytree(REPO / 'plugin', plugin)
+    f.env['PLUGIN_ROOT'] = str(plugin)
+    log = f.base / 'calls'
+    f.env['PATH_LOG'] = str(log)
+    for name in ('load-file-guidelines.sh', 'format-edited-files.sh'):
+        script = plugin / 'hooks' / name
+        script.write_text('echo ' + name + ' >> "$PATH_LOG"\n' + script.read_text())
+    file_formatter(f)
+    paths = ('docs/설명 문서.md', 'note.txt', 'test_한글.py', 'module file.ts')
+    for name in paths:
+        (f.root / name).write_text('x=1\n')
+    result = strings(format_patch(f, '\n'.join('*** Add File: ' + name + '\n+x=1' for name in paths)))
+    for guide in ('documentation', 'testing', 'code-comments'):
+        require(result.count('하네스 경로 규칙 ' + guide + ' ') == 1, guide)
+    require(log.read_text().splitlines() == ['load-file-guidelines.sh', 'format-edited-files.sh'], '패치 경로 중복 조회')
+    require_formatted(f, paths[2], paths[3])
+
+
+case('혼합 패치는 경로별 지침과 포맷 대상을 각각 한 번에 찾는다', batch_paths)
+
+
 def legacy_stamp(f):
     cfg = f.root / 'dev.conf'
     cfg.write_text('TEST_CMD=old')

@@ -20,37 +20,49 @@ done <"$conf"
 [ -n "$paths" ] || exit 0
 
 # Codex의 파일별 실행도 기존 Bash 패턴과 같은 기준으로 대상을 고른다.
-if [ "${1:-}" = --matches-file ]; then
-	path="${2:-}"
-else
-	if [[ $explicit == 0 && $test_cmd == 'scripts/dev.sh verify' ]]; then
-		# 자동 포맷은 경로와 실행 설정이 모두 지정된 경우에만 허용한다.
-		(cd "$proj" && "$root/scripts/dev.sh" slots) | grep -qx 'fmt=사용' || exit 0
-		printf -v cmd '%q fmt' "$root/scripts/dev.sh"
-	fi
-	case "$cmd" in '' | '(없음)'* | '{'*'}') exit 0 ;; esac
+mode="${1:-}"
+case "$mode" in
+--matches-file|--matches-files|--format-files) shift ;;
+*)
 	input=""
 	IFS= read -r -d '' input || :
 	path=""
 	[[ $input =~ \"(file_path|notebook_path)\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && path="${BASH_REMATCH[2]}"
-fi
-[ -n "$path" ] || exit 0
-case "$path" in "$proj"/*) rel="${path#"$proj"/}" ;; /*) exit 0 ;; *) rel="$path" ;; esac
+	set -- "$path" ;;
+esac
 
-hit=0
-p='/**/'; r='/'
-set -f  # glob 목록을 단어로 나눌 때 현재 폴더 파일로 펼치지 않게
-for g in $paths; do
-	for c in "$g" "${g#"**/"}" "${g//"$p"/$r}"; do
-		[[ $rel == $c ]] && { hit=1; break 2; }
+# Bash 패턴의 의미를 유지하며 일치한 인자 번호만 돌려준다. 전체 포맷은 첫 일치에서 멈춘다.
+matches() {
+	local rel g c p='/**/' r='/'
+	case "$1" in "$proj"/*) rel="${1#"$proj"/}" ;; /*|'') return 1 ;; *) rel="$1" ;; esac
+	for g in $paths; do
+		for c in "$g" "${g#"**/"}" "${g//"$p"/$r}"; do
+			[[ $rel == $c ]] && return 0
+		done
 	done
+	return 1
+}
+set -f
+indices=""; index=0
+for path in "$@"; do
+	if matches "$path"; then
+		indices="${indices}${indices:+,}$index"
+		[ "$mode" = --matches-files ] || break
+	fi
+	index=$((index + 1))
 done
 set +f
-[ "$hit" = 1 ] || exit 0
-if [ "${1:-}" = --matches-file ]; then
-	printf '%s\n' '{"matches":true}'
-	exit 0
+case "$mode" in
+--matches-files) printf '{"indices":[%s]}\n' "$indices"; exit 0 ;;
+--matches-file) [ -z "$indices" ] || printf '%s\n' '{"matches":true}'; exit 0 ;;
+esac
+[ -n "$indices" ] || exit 0
+if [[ $explicit == 0 && $test_cmd == 'scripts/dev.sh verify' ]]; then
+	# 자동 포맷은 경로와 실행 설정이 모두 지정된 경우에만 허용한다.
+	(cd "$proj" && "$root/scripts/dev.sh" slots) | grep -qx 'fmt=사용' || exit 0
+	printf -v cmd '%q fmt' "$root/scripts/dev.sh"
 fi
+case "$cmd" in '' | '(없음)'* | '{'*'}') exit 0 ;; esac
 
 first="${cmd%% *}"
 if [[ $first != /* ]] && [ ! -e "$proj/$first" ] && [ -e "$root/$first" ]; then

@@ -79,6 +79,34 @@ def exit_status(response, tool):
     return None
 
 
+def read_guides(command, text, directory, plugin):
+    """cat의 인자와 실제 출력에 모두 있는 지침만 반환한다. 셸 확장은 추측하지 않는다."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=';&|()\n')
+    lexer.whitespace = ' \t\r'
+    lexer.whitespace_split = True
+    paths = []
+    head = True
+    for arg in lexer:
+        if arg and set(arg) <= set(';&|()\n'):
+            head = True
+        elif head:
+            reading = arg in ('cat', '/bin/cat', '/usr/bin/cat')
+            head = False
+        elif reading:
+            paths.append(arg)
+    seen = []
+    for arg in dict.fromkeys(paths):
+        if 'guidelines/' not in arg:
+            continue
+        guide = (directory / arg).resolve()
+        if guide.parent != plugin / 'guidelines' or guide.suffix != '.md' or not guide.is_file():
+            continue
+        body = guide.read_text().rstrip('\n')
+        if body and body in text:
+            seen.append(str(guide))
+    return seen
+
+
 def approval_call(command, plugin):
     # 설치본 검사기의 단일 리터럴 입력만 연결한다. 셸 조합이나 여러 행동은 제외한다.
     checker = str(plugin / 'scripts/check-codex-approval.py')
@@ -262,20 +290,10 @@ def track(mode, data, normalized, plugin, root, cwd, env, store, sid, common, ow
             response = data.get('tool_response')
             text = response if isinstance(response, str) else response.get('output', '') if isinstance(response, dict) else ''
             # 묶음 조회에서도 실제 출력에 전문이 있는 지침만 같은 세션에 표시한다.
-            if (command.startswith('cat ') and 'guidelines/' in command and isinstance(text, str)
-                    and (status == 0 or isinstance(response, str))):
+            if ('cat' in command and 'guidelines/' in command and isinstance(text, str)
+                    and (status == 0 or (isinstance(response, str) and not re.match(r'Exit code: [1-9]', text)))):
                 try:
-                    paths = shlex.split(command)[1:]
-                    seen = []
-                    for arg in dict.fromkeys(paths):
-                        if 'guidelines/' not in arg:
-                            continue
-                        guide = (cwd / arg).resolve()
-                        if guide.parent != plugin / 'guidelines' or guide.suffix != '.md' or not guide.is_file():
-                            continue
-                        body = guide.read_text().rstrip('\n')
-                        if body and body in text:
-                            seen.append(str(guide))
+                    seen = read_guides(command, text, cwd / workdir, plugin)
                     if seen:
                         common('load-file-guidelines.sh', normalized, '--read', *seen)
                 except (OSError, ValueError, RuntimeError):

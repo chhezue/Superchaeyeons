@@ -558,6 +558,23 @@ def grouped_read(f):
 case('여러 파일 조회는 실제 출력에 있는 지침 전문만 재사용한다', grouped_read)
 
 
+def combined_read(f):
+    docs = REPO / 'plugin/guidelines/documentation.md'
+    cmd = 'pwd && cat -- ' + shlex.quote(str(docs))
+    for sid, response in [
+            ('ok', {'exit_code': 0, 'output': docs.read_text()}),
+            ('partial', {'exit_code': 0, 'output': docs.read_text()[:100]}),
+            ('failed', 'Exit code: 1\nWall time: 0 seconds\nOutput:\n' + docs.read_text()),
+            ('running', {'session_id': 'job', 'exit_code': 0, 'output': docs.read_text()})]:
+        f.call('post', {'tool_name': 'Bash', 'tool_input': {'command': cmd}, 'tool_response': response}, sid)
+        require((DOC_HEADING in strings(f.edit('docs/note.md', sid))) == (sid != 'ok'), sid)
+    f.call('rules', {'hook_event_name': 'SessionStart', 'source': 'compact'}, 'ok')
+    require(DOC_HEADING in strings(f.edit('docs/note.md', 'ok')), '요약 후 지침 누락')
+
+
+case('복합 조회는 현재 세대의 성공한 지침 전문만 재사용한다', combined_read)
+
+
 def batch_paths(f):
     plugin = f.base / 'copy'
     shutil.copytree(REPO / 'plugin', plugin)

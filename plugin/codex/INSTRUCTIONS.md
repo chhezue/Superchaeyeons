@@ -1,6 +1,6 @@
 # Codex 실행
 
-`${PLUGIN_ROOT}`는 `__PLUGIN_ROOT__`다. 검색·주입 결과를 재사용하고 누락·변경·불확실한 부분만 읽는다. 지침은 `cat`, 슬롯은 `read-slots.py`로 묶는다. 이름은 `--list`로 찾는다.
+`${PLUGIN_ROOT}`는 `__PLUGIN_ROOT__`다. 스킬·지침·검색 결과는 누락·변경·불확실한 부분만 다시 읽는다. 파일은 `cat`, 슬롯은 `read-slots.py`로 묶는다. 이름 조회는 `--list`.
 
 행동 전 `python3 -I "__PLUGIN_ROOT__/scripts/check-codex-approval.py"`에 JSON(tool_name, tool_input)을 표준 입력한다. 독립 조회 여러 건이나 같은 패치의 파일별 검사는 배열 한 번으로 묶고 상태·대상 변경 시 재검사한다.
 

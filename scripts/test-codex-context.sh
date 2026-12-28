@@ -249,11 +249,23 @@ case('세션 시작이면 4개 공통 규칙 원문을 주입한다', rules)
 
 def missing_config(f):
     f.conf.unlink()
-    result = f.call('config', {'hook_event_name': 'SessionStart', 'source': 'startup'})
-    require('setup' in strings(result), '설정 없을 때 초기화 안내가 없음')
+    events = [
+        ("rules", {"hook_event_name": "SessionStart"}),
+        ("config", {"hook_event_name": "SessionStart"}),
+        ("runtime", {"hook_event_name": "SessionStart"}),
+        ("notice", {"hook_event_name": "SessionStart"}),
+        ("prompt", {"hook_event_name": "UserPromptSubmit", "prompt": "저장되면 안 되는 사용자 메시지"}),
+        ("pre", {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "git reset --hard"}}),
+        ("post", {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "pwd"}, "tool_response": {"exit_code": 0}}),
+        ("stop", {"hook_event_name": "Stop"}),
+    ]
+    for mode, fields in events:
+        result = f.call(mode, {"cwd": str(f.root), "session_id": "unconfigured", **fields})
+        require(result == {}, f"미설정 폴더에서 {mode} 응답 발생: {result!r}")
+        require(not (f.root / ".codex").exists(), f"미설정 폴더에서 {mode} 실행 후 .codex 생성")
 
 
-case('공통 설정이 없으면 setup을 안내한다', missing_config)
+case("미설정 폴더에서는 모든 이벤트가 빈 응답을 반환하고 사용자 메시지와 상태를 기록하지 않는다", missing_config)
 
 
 def configured(f):

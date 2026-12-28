@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
@@ -75,17 +76,17 @@ def main():
     cwd = Path(data['cwd'])
     if not cwd.is_absolute() or not cwd.is_dir():
         raise ValueError('작업 디렉터리가 잘못됐습니다')
+    plugin = Path(os.environ.get('PLUGIN_ROOT') or Path(__file__).resolve().parent.parent).resolve()
+    context = runpy.run_path(str(plugin / 'hooks/lib/session-context.py'))
+    root = context['configured_root'](cwd)
+    if root is None:
+        return
     command = data['tool_input']['command']
     if not isinstance(command, str) or not command.strip() or '\x00' in command:
         raise ValueError('command가 없거나 잘못됐습니다')
     tool = data['tool_name']
     if tool not in ('Bash', 'apply_patch'):
         raise ValueError('지원하지 않는 도구 입력입니다')
-    git = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--show-toplevel'],
-                         text=True, capture_output=True, timeout=5)
-    root = Path(git.stdout.strip()).resolve() if git.returncode == 0 else cwd.resolve()
-    plugin = Path(os.environ.get('PLUGIN_ROOT')
-                  or Path(__file__).resolve().parent.parent).resolve()
     env = dict(os.environ)
     env['HARNESS_PROJECT_DIR'] = str(root)
     env['PLUGIN_ROOT'] = str(plugin)

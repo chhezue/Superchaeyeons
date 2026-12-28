@@ -22,9 +22,9 @@ def main():
     cwd = Path(data['cwd'])
     if not cwd.is_absolute() or not cwd.is_dir():
         raise ValueError('유효한 cwd가 필요합니다')
-    result = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--show-toplevel'],
-                            capture_output=True, text=True, timeout=5)
-    root = Path(result.stdout.strip()).resolve() if not result.returncode else cwd.resolve()
+    root = component('session-context')['configured_root'](cwd)
+    if root is None:
+        return {}
     plugin = Path(os.environ.get('PLUGIN_ROOT')
                   or Path(__file__).resolve().parent.parent).resolve()
     def own_directory(path, scan=False):

@@ -561,6 +561,13 @@ format-edited-files.sh	-;FORMAT_CMD=touch $TMP/fmt-ran;FORMAT_PATHS=src/**/*.ts	
 format-edited-files.sh	-;FORMAT_CMD=echo ran >$TMP/fmt-digit-skip;FORMAT_PATHS=src/test[[:digit:]].py	0;out=;nofile:$TMP/fmt-digit-skip	{"tool_name":"Edit","tool_input":{"file_path":"src/testA.py","old_string":"a","new_string":"b"}}
 format-edited-files.sh	-;FORMAT_CMD=echo ran >$TMP/fmt-digit-match;FORMAT_PATHS=src/test[[:digit:]].py	0;out=;file:$TMP/fmt-digit-match~^ran$	{"tool_name":"Edit","tool_input":{"file_path":"src/test7.py","old_string":"a","new_string":"b"}}
 
+# setup 전에는 명령을 차단하거나 세션 상태를 남기지 않는다.
+guard-tool-call.py	-	0;nofile:$TMP/.codex/harness-state	{"cwd":"$TMP","tool_name":"Bash","tool_input":{"command":"git reset --hard"}}
+codex-events.py prompt	-	0;out~^\{\}$;nofile:$TMP/.codex/harness-state	{"cwd":"$TMP","session_id":"unconfigured-prompt","prompt":"미설정 폴더의 사용자 메시지"}
+codex-events.py runtime	-	0;out~^\{\}$;nofile:$TMP/.codex/harness-state	{"cwd":"$TMP","session_id":"unconfigured-runtime","hook_event_name":"SessionStart"}
+
+guard-tool-call.py	-;conf:none;env:GIT_DIR=$TMP/missing-git-dir	2	{"cwd":"$REPO","tool_name":"Bash","tool_input":{"command":"git status"}}
+
 # ---- guard-tool-call.py (공동 지원 M4 — Codex 입력·전체 패치 경로를 기존 판정에 연결) ----
 # JSON cwd와 tool_input.command를 검사한다. 정상·위반·판정 불가를 실제 편집 없이 판정한다.
 guard-tool-call.py	-	0	{"cwd":"$REPO","tool_name":"Bash","tool_input":{"command":"git status"}}

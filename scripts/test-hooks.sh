@@ -17,7 +17,8 @@ trap 'rm -r -- "$tmpdir"' EXIT
 export TMPDIR="$tmpdir"
 
 # Codex 패치가 저장소 밖을 가리키는 링크를 통과시키지 않는지 보는 임시 작업 폴더.
-mkdir -p "$tmpdir/codex-root"
+mkdir -p "$tmpdir/codex-root/.harness"
+cp "$conf_base" "$tmpdir/codex-root/.harness/harness.conf"
 ln -s "$tmpdir" "$tmpdir/codex-root/outside"
 mkdir -p "$tmpdir/codex-unrelated/.harness"
 printf 'SCOPE=.\nHARNESS_SELF_EDIT=1\n' >"$tmpdir/codex-unrelated/.harness/harness.conf"

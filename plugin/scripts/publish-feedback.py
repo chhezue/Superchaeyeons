@@ -31,8 +31,9 @@ def full_sha(value):
 
 def verify(repo):
     command = ["plugin/scripts/dev.sh", "test"]
-    env = dict(os.environ, DEV_CONF=str(repo / "dev.conf"), HARNESS_PROJECT_DIR=str(repo),
-               PLUGIN_ROOT=str(repo / "plugin"))
+    env = dict(os.environ, HARNESS_PROJECT_DIR=str(repo), PLUGIN_ROOT=str(repo / "plugin"))
+    # 하위 테스트의 임시 프로젝트도 자기 루트에서 실행 설정을 찾는다.
+    env.pop("DEV_CONF", None)
     subprocess.run(command, cwd=repo, env=env, check=True)
 
 

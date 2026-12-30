@@ -43,6 +43,25 @@ class PublishTest(unittest.TestCase):
         self.patchfile.write_bytes(subprocess.check_output(["git", "diff", "--cached", "--binary"], cwd=self.source))
         self.digest = hashlib.sha256(self.patchfile.read_bytes()).hexdigest()
 
+    def test_verify_uses_repository_default_dev_conf(self):
+        runner = self.source / "plugin/scripts/dev.sh"
+        runner.parent.mkdir()
+        observed = Path(f"{runner}.observed")
+        runner.write_text(
+            '#!/bin/sh\n{ pwd -P; printf "%s\\n" "$#" "$1" "${DEV_CONF+set}"; } > "$0.observed"\n'
+        )
+        runner.chmod(0o755)
+        for value in (None, "/caller/dev.conf"):
+            with self.subTest(value=value), patch.dict(os.environ):
+                os.environ.pop("DEV_CONF", None)
+                if value is not None:
+                    os.environ["DEV_CONF"] = value
+                release.verify(self.source)
+                self.assertEqual(os.environ.get("DEV_CONF"), value)
+                self.assertEqual(observed.read_text().splitlines(),
+                                 [str(self.source.resolve()), "1", "test", ""])
+                observed.unlink()
+
     def run_command(self, args, verify=None, refresh=None):
         with patch.object(sys, "argv", ["publisher", "--runtime", "codex", *args]), \
              patch.object(release, "UPSTREAM", str(self.remote)), \

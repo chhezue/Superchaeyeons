@@ -72,7 +72,21 @@ codex plugin add superchaeyeons@superchaeyeons
 
 설치 후 훅을 검토하고 신뢰한 뒤 새 대화를 시작하세요. 회고용 사용자 메시지는 로컬에 기록하며 분석은 요청할 때만 실행합니다.
 
-### GitHub 배포와 업데이트
+### 커밋한 버전 배포하기
+
+슈퍼채연 원본 저장소에서 변경을 직접 커밋한 뒤 실행하세요.
+
+```bash
+./scripts/release.py
+```
+
+[배포 명령](scripts/release.py)은 깨끗한 `main`에서 전체 테스트를 실행하고, 검증한 커밋을 GitHub에 푸시합니다. 이어서 이 Mac의 Codex 플러그인을 갱신하고 설정한 프로젝트를 동기화합니다. `./scripts/release.py --preview`로 대상과 변경 예정 파일만 확인할 수 있습니다.
+
+- Codex가 신뢰한 프로젝트 중 `.harness/harness.conf`가 있는 폴더를 찾습니다. 원본 저장소는 동기화 대상에서 제외합니다.
+- 공통 역할 3개와 명령 규칙만 갱신합니다. 프로젝트 설정, 실행 환경, `AGENTS.md`와 개인 파일은 유지합니다. 직접 수정한 생성 파일이나 누락된 필수 설정은 `setup`에서 확인하세요.
+- 푸시 후 중단되면 원인을 해결하고 같은 명령을 다시 실행하세요. 새 커밋을 만들지 않습니다. 변경된 훅은 Codex의 `/hooks`에서 검토하고 새 대화를 시작하세요.
+
+### 설치한 플러그인만 업데이트하기
 
 ```bash
 codex plugin marketplace upgrade superchaeyeons

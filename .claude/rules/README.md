@@ -71,6 +71,8 @@ plugin/                               배달물 — 붙인 프로젝트는 플�
 
 중단 조건과 승인 조건을 먼저 확인한다. 기계적으로 판별할 금지는 훅에, 작업 순서는 규칙에, 필요한 때만 쓰는 절차는 스킬에 둔다. 변경한 훅은 `scripts/hook-cases.txt`에서 먼저 재현한다. 차단 훅이 판정할 수 없으면 실행하지 않는다.
 
+원본 저장소의 `scripts/release.py`는 기본 브랜치의 커밋을 검증하고 푸시한 뒤 설치본과 프로젝트의 공통 생성물을 동기화한다. [배포 절차](../../README.md#커밋한-버전-배포하기)
+
 설정 조사기는 `scripts/audit-harness.py`다. `scripts/offline_tasks.py`의 정답과 오답은 `scripts/test-offline-evaluation.py`에서 검사한다. `evals/replay.py`는 이벤트를 재생한다. `evals/score.py`는 관찰값을 채점하고 `evals/compare.py`는 이전 설정과 슬롯을 대조한다. `scripts/evaluate-task-routing.py`를 직접 실행하면 모델을 호출한다. 전체 검사에는 포함하지 않는다.
 
 세 환경의 비교 준비는 `evals/matrix.py`, 모의 대화와 사건 기록은 `evals/dialogues.json`과 `evals/traces.json`에 있다. `evals/test_matrix.py`는 전체 검사에서 모의 채점을 검증한다. 별도 Docker 검증은 `evals/image/Dockerfile`로 이미지를 준비한 뒤 `evals/calibrate.sh`로 실행한다. `evals/collect.py`는 Harbor 결과의 누락과 오판을 확인한다.
